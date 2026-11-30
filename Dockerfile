@@ -8,8 +8,17 @@ RUN python -m pip install --no-cache-dir --upgrade pip \
 
 FROM python:3.11.18-slim-trixie@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535 AS runtime
 
+ARG GLIBC_SECURITY_VERSION=2.41-12+deb13u5
+ARG ZSTD_SECURITY_VERSION=1.5.7+dfsg-1+deb13u1
+ARG SHADOW_SECURITY_VERSION=1:4.17.4-2+deb13u1
+
 # install runtime libraries for WeasyPrint and image handling without headers
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    libc6="$GLIBC_SECURITY_VERSION" \
+    libc-bin="$GLIBC_SECURITY_VERSION" \
+    libzstd1="$ZSTD_SECURITY_VERSION" \
+    login.defs="$SHADOW_SECURITY_VERSION" \
+    passwd="$SHADOW_SECURITY_VERSION" \
     libcairo2 \
     libpango-1.0-0 \
     libpangocairo-1.0-0 \
