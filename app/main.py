@@ -50,11 +50,11 @@ app.add_middleware(
     expose_headers=['Content-Disposition', 'Retry-After'],
 )
 
-# Attachments storage
+# attachment storage and bounded multipart uploads
 app.add_middleware(AttachmentUploadLimitMiddleware)
 @app.exception_handler(StorageError)
 async def storage_error_handler(request, exc):
-    logger.error('Attachment storage operation failed', exc_info=exc)
+    logger.error('Attachment storage operation failed')
     return JSONResponse({'detail': 'Attachment storage is temporarily unavailable'}, status_code=503)
 
 # Include routers

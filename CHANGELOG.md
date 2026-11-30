@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.9] - 2026-11-30
+
+### Added
+
+- scan_images script that checks vulnerabilities
+
+### Fixed
+
+- set stable libs versions
+- attachments upload limit
+- preserve application logging when running migrations
+
 ## [1.2.8] - 2026-11-22
 
 ### Added

@@ -51,7 +51,7 @@ class NotesAttachmentsService:
                     )
                     return output.getvalue()
         except (OSError, ValueError, Image.DecompressionBombError):
-            logger.warning('Cannot generate attachment preview', exc_info=True)
+            logger.warning('Cannot generate attachment preview')
             return None
         finally:
             stream.seek(0)
@@ -220,7 +220,7 @@ class NotesAttachmentsService:
                 db.commit()
             except Exception:
                 db.rollback()
-                logger.exception('Attachment upload compensation failed for %s', attachment_id)
+                logger.error(f'Attachment upload compensation failed for {attachment_id}')
             raise
 
         db.refresh(attachment)
@@ -389,7 +389,7 @@ class NotesAttachmentsService:
                 cls.delete_files(storage, attachment)
             except StorageError:
                 db.commit()
-                logger.exception('Attachment cleanup failed for %s', attachment_id)
+                logger.error('Attachment cleanup failed for %s', attachment_id)
                 continue
 
             db.delete(attachment)
