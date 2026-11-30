@@ -11,7 +11,83 @@ on:
       - main
 
 jobs:
+  security-images:
+    name: Security ${{ matrix.image }} ${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: api
+            arch: amd64
+            file: Dockerfile
+          - image: api
+            arch: arm64
+            file: Dockerfile
+          - image: nginx
+            arch: amd64
+            file: nginx/Dockerfile
+          - image: nginx
+            arch: arm64
+            file: nginx/Dockerfile
+    env:
+      TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+      TARGET_PLATFORM: linux/${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build security candidate
+        id: candidate
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          push: false
+          tags: perga-security:${{ matrix.image }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=security-${{ matrix.image }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=security-${{ matrix.image }}-${{ matrix.arch }}
+
+      - name: Check Nginx configuration
+        if: matrix.image == 'nginx'
+        run: |
+          docker run --rm --network none --add-host app:127.0.0.1 \
+            --volume "$GITHUB_WORKSPACE/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            perga-security:${{ matrix.image }}-${{ matrix.arch }} nginx -t
+
+      - name: Check PDF rendering in the runtime image
+        if: matrix.image == 'api'
+        run: |
+          docker run --rm --network none --memory 768m --cpus 1 \
+            --env SECRET_KEY=ci-pdf-smoke --env 'CORS_ORIGINS=["http://localhost"]' \
+            perga-security:${{ matrix.image }}-${{ matrix.arch }} \
+            python -c 'from app.services.notes_export_service import NotesExportService; assert NotesExportService._generate_pdf_content("Smoke", "<p>PDF</p>").startswith(b"%PDF")'
+
+      - name: Scan image and generate SBOM
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        run: bash .github/scripts/scan_image.sh "perga-security:${{ matrix.image }}-${{ matrix.arch }}" "$RUNNER_TEMP/security-reports"
+
+      - name: Upload security reports
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-${{ matrix.image }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/security-reports/
+          if-no-files-found: error
+          retention-days: 14
+
   build:
+    needs: security-images
     name: API image build
     runs-on: ubuntu-latest
 
