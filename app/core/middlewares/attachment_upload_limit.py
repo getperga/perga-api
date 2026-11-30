@@ -5,11 +5,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.types import Message, Receive
 
+from app.const.notes import IMPORT_SIZE_LIMIT
 from app.core.config import settings
 
 
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 READ_CHUNK_SIZE_BYTES = 64 * 1024
+SPOOL_MEMORY_LIMIT_BYTES = 1024 * 1024
 
 
 class _BufferedRequestReceive:
@@ -36,7 +38,7 @@ class _BufferedRequestReceive:
 
 
 class AttachmentUploadLimitMiddleware:
-    """ Checks and limits attachment requests before multipart parsing allocates temporary files """
+    """ Limits attachment and import requests before multipart parsing allocates temporary files """
 
     def __init__(self, app):
         self.app = app
@@ -44,14 +46,19 @@ class AttachmentUploadLimitMiddleware:
     async def __call__(self, scope, receive, send):
         path = scope.get('path', '').rstrip('/')
         prefix = f'{settings.API_V1_STR}/notes/'
-        if scope['type'] != 'http' or scope['method'] != 'POST' or not (
-            path.startswith(prefix) and path.endswith('/attachments')
-        ):
+        if scope['type'] != 'http' or scope['method'] != 'POST':
             await self.app(scope, receive, send)
             return
 
-        # convert the file size limit to bytes and add space for multipart headers and boundaries
-        limit = settings.ATTACHMENTS_MAX_FILE_SIZE_MB * 1024 * 1024 + MULTIPART_OVERHEAD_BYTES
+        if path == f'{prefix}import':
+            limit = IMPORT_SIZE_LIMIT + MULTIPART_OVERHEAD_BYTES
+            detail = 'Import request is too large'
+        elif path.startswith(prefix) and path.endswith('/attachments'):
+            limit = settings.ATTACHMENTS_MAX_FILE_SIZE_MB * 1024 * 1024 + MULTIPART_OVERHEAD_BYTES
+            detail = 'Attachment request is too large'
+        else:
+            await self.app(scope, receive, send)
+            return
 
         headers = dict(scope.get('headers', []))
         try:
@@ -61,12 +68,12 @@ class AttachmentUploadLimitMiddleware:
 
         if declared > limit:
             await JSONResponse(
-                {'detail': 'Attachment request is too large'},
+                {'detail': detail},
                 status_code=413
             )(scope, receive, send)
             return
 
-        with tempfile.SpooledTemporaryFile(max_size=1024 * 1024) as body:
+        with tempfile.SpooledTemporaryFile(max_size=SPOOL_MEMORY_LIMIT_BYTES) as body:
             total = 0
 
             while True:
@@ -77,7 +84,7 @@ class AttachmentUploadLimitMiddleware:
                 chunk = message.get('body', b'')
                 total += len(chunk)
                 if total > limit:
-                    response = JSONResponse({'detail': 'Attachment request is too large'}, status_code=413)
+                    response = JSONResponse({'detail': detail}, status_code=413)
                     await response(scope, receive, send)
                     return
 
