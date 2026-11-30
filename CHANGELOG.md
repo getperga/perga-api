@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.9] - 2026-11-30
+
+### Fixed
+
+- set stable libs versions
+- attachments upload limit
+
 ## [1.2.8] - 2026-11-22
 
 ### Added
