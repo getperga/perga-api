@@ -31,6 +31,7 @@ Try the hosted demo at [demo.getperga.me](https://demo.getperga.me/).
 
 - Python 3.11 and [FastAPI](https://fastapi.tiangolo.com/)
 - PostgreSQL 16 and [SQLAlchemy 2](https://www.sqlalchemy.org/)
+- Celery and Redis for background tasks
 - Docker Compose and nginx
 
 ## Documentation
