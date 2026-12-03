@@ -7,6 +7,7 @@ from pydantic_settings import BaseSettings
 from sqlalchemy.engine import URL, make_url
 
 
+# takes values from env or .env or uses defaults below
 class Settings(BaseSettings):
     PROJECT_NAME: str = 'Perga API'
     VERSION: str = '1.0.0'
@@ -26,6 +27,8 @@ class Settings(BaseSettings):
     SQLALCHEMY_MAX_OVERFLOW: int = Field(default=10, ge=0)
     SQLALCHEMY_POOL_TIMEOUT: int = Field(default=30, ge=1)
     SQLALCHEMY_POOL_RECYCLE: int = Field(default=1800, ge=1)
+
+    CELERY_BROKER_URL: str = 'redis://localhost:6379/1'
 
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
