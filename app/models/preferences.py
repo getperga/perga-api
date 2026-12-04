@@ -1,8 +1,7 @@
 from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, Time, false
 from sqlalchemy.orm import relationship
 
-from app.const.preferences import PLANNER_DIGEST_TIME_DEFAULT, PLANNER_DIGEST_TIME_SERVER_DEFAULT
-from app.const.planner import WeekStartDay
+from app.const.preferences import WeekStartDay, PLANNER_DIGEST_TIME_DEFAULT, PLANNER_DIGEST_TIME_SERVER_DEFAULT
 from app.core.database import Base
 
 

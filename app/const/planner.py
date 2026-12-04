@@ -18,11 +18,6 @@ class PlannerAgendaType(str, Enum):
     ARCHIVED = "archived"
 
 
-class WeekStartDay(str, Enum):
-    MONDAY = "monday"
-    SUNDAY = "sunday"
-
-
 class PlannerAgendaAction(str, Enum):
     DELETE_FINISHED_ITEMS = "delete_finished_items"
     SORT_ITEMS_BY_STATE = "sort_items_by_state"
