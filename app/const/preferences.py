@@ -1,0 +1,5 @@
+from datetime import time
+
+
+PLANNER_DIGEST_TIME_DEFAULT = time(8, 0)
+PLANNER_DIGEST_TIME_SERVER_DEFAULT = '08:00:00'
