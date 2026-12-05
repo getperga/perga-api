@@ -29,7 +29,12 @@ def update_preferences(
     request_data: PreferencesUpdateSchema, response: Response,
     current_user: User = Depends(AuthService.get_current_user), db: Session = Depends(get_db),
 ):
-    preferences = PreferencesService.update_preferences(db, current_user.id, request_data)
+    try:
+        preferences = PreferencesService.update_preferences(db, current_user.id, request_data)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
     if preferences is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Preferences not found')
 

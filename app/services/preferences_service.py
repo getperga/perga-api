@@ -24,7 +24,13 @@ class PreferencesService:
             return None
 
         preferences = user.preferences
-        for field, new_value in update_data.model_dump(exclude_unset=True).items():
+        changes = update_data.model_dump(exclude_unset=True)
+        is_digest_enabled = changes.get('is_planner_digest_enabled', preferences.is_planner_digest_enabled)
+        timezone = changes.get('timezone', preferences.timezone)
+        if is_digest_enabled and not timezone:
+            raise ValueError('Choose a timezone before enabling the daily digest')
+
+        for field, new_value in changes.items():
             setattr(preferences, field, new_value)
         db.commit()
 

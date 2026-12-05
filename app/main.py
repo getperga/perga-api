@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.file_storage import StorageError, get_file_storage
 from app.core.middlewares.attachment_upload_limit import AttachmentUploadLimitMiddleware
 from app.api.v1 import (
-    auth,
+    auth, preferences,
     planner_days, planner_agendas,
     notes, notes_folders, notes_export, notes_import, notes_attachments,
 )
@@ -60,6 +60,7 @@ async def storage_error_handler(request, exc):
 # Include routers
 
 app.include_router(auth.router, prefix=f'{router_prefix}auth', tags=['auth'])
+app.include_router(preferences.router, prefix=f'{router_prefix}preferences', tags=['preferences'])
 
 app.include_router(planner_days.router, prefix=f'{router_prefix}planner/days', tags=['planner_days'])
 app.include_router(planner_agendas.router, prefix=f'{router_prefix}planner/agendas', tags=['planner_agendas'])
