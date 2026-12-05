@@ -15,6 +15,8 @@ greenlet==3.5.6
 
 # alembic: mako templates
 mako==1.4.3
+
+# shared: jinja2 and mako
 markupsafe==3.0.4
 
 # celery[redis]: kombu transport, worker processes and command-line helpers

@@ -28,6 +28,7 @@ requests==2.33.1
 python-dateutil==2.9.0.post0
 
 # html and markdown
+Jinja2==3.1.6
 markdownify==1.2.2
 markdown==3.10.2
 pymdown-extensions==11.0.1
