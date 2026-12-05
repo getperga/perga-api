@@ -31,6 +31,9 @@ class User(BaseModel):
         'UserPreferences', back_populates='user', uselist=False,
         cascade='all, delete-orphan', single_parent=True, passive_deletes=True,
     )
+    notifications = relationship(
+        'Notification', back_populates='user', cascade='all, delete-orphan', passive_deletes=True,
+    )
     planner_agendas = relationship("PlannerAgenda", back_populates="user")
     planner_day_items = relationship("PlannerDayItem", back_populates="user")
     planner_agenda_items = relationship("PlannerAgendaItem", back_populates="user")
