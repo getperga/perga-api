@@ -4,11 +4,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.const.preferences import WeekStartDay
+from app.core.config import settings
 
 
 class PreferencesSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    is_email_available: bool = Field(default_factory=lambda: settings.IS_EMAIL_ENABLED and bool(settings.WEB_BASE_URL))
     timezone: str | None
     week_start_day: WeekStartDay
     merge_weekends: bool
