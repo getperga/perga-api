@@ -1,8 +1,10 @@
 import logging
+from email.errors import MessageError
+from email.headerregistry import Address
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, model_validator
+from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings
 from sqlalchemy.engine import URL, make_url
 
@@ -12,7 +14,8 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = 'Perga API'
     VERSION: str = '1.0.0'
     API_V1_STR: str = '/api/v1'
-    
+    WEB_BASE_URL: HttpUrl | None = None
+
     SECRET_KEY: str
     CORS_ORIGINS: list[str]
     IS_DEV: bool = True
@@ -29,6 +32,14 @@ class Settings(BaseSettings):
     SQLALCHEMY_POOL_RECYCLE: int = Field(default=1800, ge=1)
 
     CELERY_BROKER_URL: str = 'redis://localhost:6379/1'
+
+    IS_EMAIL_ENABLED: bool = False
+    EMAIL_FROM: str | None = None
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = Field(default=587, ge=1, le=65535)
+    SMTP_USERNAME: str | None = None
+    SMTP_PASSWORD: SecretStr | None = None
+    SMTP_TIMEOUT_SECONDS: float = Field(default=10, gt=0, allow_inf_nan=False)
 
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
@@ -48,6 +59,39 @@ class Settings(BaseSettings):
     ATTACHMENTS_S3_REGION: str = 'us-east-1'
     ATTACHMENTS_S3_ADDRESSING_STYLE: Literal['auto', 'path', 'virtual'] = 'auto'
 
+    @property
+    def sqlalchemy_database_uri(self) -> URL:
+        return make_url(f'postgresql://{self.POSTGRES_HOST}').set(
+            username=self.POSTGRES_USER or '',
+            password=self.POSTGRES_PASSWORD or '',
+            database=self.POSTGRES_DB or '',
+        )
+
+    @field_validator('WEB_BASE_URL', mode='before')
+    @classmethod
+    def normalize_web_base_url(cls, value):
+        if value in (None, ''):
+            return None
+
+        if isinstance(value, str) and any(character.isspace() for character in value):
+            raise ValueError('WEB_BASE_URL must not contain whitespace')
+
+        return value
+
+    @field_validator('WEB_BASE_URL')
+    @classmethod
+    def validate_web_base_url(cls, value: HttpUrl | None) -> HttpUrl | None:
+        if value is None:
+            return None
+
+        if (
+            value.username is not None or value.password is not None
+            or value.path not in (None, '', '/') or value.query is not None or value.fragment is not None
+        ):
+            raise ValueError('WEB_BASE_URL must be an HTTP(S) origin without credentials, path, query or fragment')
+
+        return value
+
     @model_validator(mode='after')
     def validate_attachment_storage(self):
         if self.ATTACHMENTS_STORAGE == 's3' and not self.ATTACHMENTS_S3_BUCKET:
@@ -63,13 +107,36 @@ class Settings(BaseSettings):
 
         return self
 
-    @property
-    def sqlalchemy_database_uri(self) -> URL:
-        return make_url(f'postgresql://{self.POSTGRES_HOST}').set(
-            username=self.POSTGRES_USER or '',
-            password=self.POSTGRES_PASSWORD or '',
-            database=self.POSTGRES_DB or '',
-        )
+    @field_validator('EMAIL_FROM', 'SMTP_HOST', 'SMTP_USERNAME', 'SMTP_PASSWORD', mode='before')
+    @classmethod
+    def normalize_empty_email_setting(cls, value):
+        if value == '':
+            return None
+        return value
+
+    @model_validator(mode='after')
+    def validate_email_config(self):
+        if not self.IS_EMAIL_ENABLED:
+            return self
+
+        if not self.SMTP_HOST or not self.SMTP_HOST.strip():
+            raise ValueError('SMTP_HOST is required when email is enabled')
+        if not self.EMAIL_FROM:
+            raise ValueError('EMAIL_FROM is required when email is enabled')
+
+        try:
+            sender = Address(addr_spec=self.EMAIL_FROM)
+        except (ValueError, MessageError):
+            raise ValueError('EMAIL_FROM must be a single email address') from None
+
+        if not sender.username or not sender.domain:
+            raise ValueError('EMAIL_FROM must be a single email address')
+
+        password = self.SMTP_PASSWORD.get_secret_value() if self.SMTP_PASSWORD else None
+        if bool(self.SMTP_USERNAME) != bool(password):
+            raise ValueError('SMTP_USERNAME and SMTP_PASSWORD must be configured together')
+
+        return self
 
     class Config:
         env_file = '.env'
