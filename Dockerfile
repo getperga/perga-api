@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libzstd1="$ZSTD_SECURITY_VERSION" \
     login.defs="$SHADOW_SECURITY_VERSION" \
     passwd="$SHADOW_SECURITY_VERSION" \
+    tzdata \
     libcairo2 \
     libpango-1.0-0 \
     libpangocairo-1.0-0 \

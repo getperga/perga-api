@@ -17,14 +17,14 @@ class PreferencesService:
     def update_preferences(
         cls, db: Session, user_id: int, update_data: PreferencesUpdateSchema,
     ) -> UserPreferences | None:
+        changes = update_data.model_dump(exclude_unset=True)
         user = db.query(User).filter(
             User.id == user_id, User.is_active.is_(True), User.is_deleted.is_(False),
-        ).populate_existing().with_for_update().first()
+        ).populate_existing().with_for_update(key_share=True).first()
         if not user:
             return None
 
         preferences = user.preferences
-        changes = update_data.model_dump(exclude_unset=True)
         is_digest_enabled = changes.get('is_planner_digest_enabled', preferences.is_planner_digest_enabled)
         timezone = changes.get('timezone', preferences.timezone)
         if is_digest_enabled and not timezone:

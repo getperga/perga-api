@@ -1,7 +1,7 @@
 import datetime as dt
 from zoneinfo import ZoneInfo
 
-from app.const.notifications import PLANNER_DIGEST_SEND_WINDOW, NotificationType
+from app.const.notifications import NotificationStatus, NotificationType
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import Notification, User, UserPreferences
@@ -20,8 +20,8 @@ def send_notifications_starter() -> None:
         notifications = db.query(Notification.id).filter(
             Notification.is_deleted.is_(False),
             Notification.is_sent.is_(False),
+            Notification.status == NotificationStatus.PENDING,
             Notification.send_dt <= now,
-            Notification.send_dt >= now - PLANNER_DIGEST_SEND_WINDOW,
         ).all()
         for (notification_id,) in notifications:
             send_notification_task.delay(notification_id)
@@ -64,9 +64,10 @@ def create_planner_digest_notifications() -> None:
                 db.rollback()
                 continue
 
-            send_dt = dt.datetime.combine(day, preferences.planner_digest_time, tzinfo=timezone)
+            send_dt = dt.datetime.combine(
+                day, preferences.planner_digest_time, tzinfo=timezone,
+            ).astimezone(dt.timezone.utc)
             NotificationsService.create_notification(
                 db, user, NotificationType.PLANNER_DIGEST,
-                context={'day': day.isoformat()},
-                send_dt=send_dt.astimezone(dt.timezone.utc),
+                context={'day': day.isoformat()}, send_dt=send_dt,
             )
