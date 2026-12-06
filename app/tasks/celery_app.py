@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from celery import Celery
 from celery.signals import worker_process_init
 from kombu import Queue
@@ -10,7 +12,10 @@ from app.core.config import settings
 from app.core.database import engine
 
 
-celery_app = Celery('perga_api', broker=settings.CELERY_BROKER_URL)
+celery_app = Celery(
+    'perga_api', broker=settings.CELERY_BROKER_URL,
+    include=['app.tasks.starters', 'app.tasks.notifications'],
+)
 celery_app.conf.update(
     accept_content=['json'],
     task_serializer='json',
@@ -36,7 +41,16 @@ celery_app.conf.update(
         'socket_timeout': BROKER_SOCKET_TIMEOUT_SECONDS,
         'retry_on_timeout': False,
     },
-    beat_schedule={},
+    beat_schedule={
+        'app.tasks.starters.send_notifications_starter': {
+            'task': 'app.tasks.starters.send_notifications_starter',
+            'schedule': timedelta(minutes=1),
+        },
+        'app.tasks.starters.create_planner_digest_notifications': {
+            'task': 'app.tasks.starters.create_planner_digest_notifications',
+            'schedule': timedelta(hours=6),
+        },
+    },
 )
 
 

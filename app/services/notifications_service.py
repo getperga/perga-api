@@ -4,7 +4,9 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 from sqlalchemy.orm import Session
 
-from app.const.notifications import NOTIFICATION_TEMPLATES_DIR, NotificationType, PLANNER_DIGEST_ITEMS_LIMIT
+from app.const.notifications import (
+    PLANNER_DIGEST_SEND_WINDOW, NOTIFICATION_TEMPLATES_DIR, NotificationType, PLANNER_DIGEST_ITEMS_LIMIT,
+)
 from app.core.config import settings
 from app.core.email import EmailDisabledError, SMTPEmailTransport
 from app.models import Notification, User
@@ -70,6 +72,9 @@ class NotificationsService(BaseService[Notification]):
 
         if NotificationType(notification.notification_type) != NotificationType.PLANNER_DIGEST:
             raise ValueError('Unsupported notification type')
+        if dt.datetime.now(dt.timezone.utc) - notification.send_dt > PLANNER_DIGEST_SEND_WINDOW:
+            raise ValueError('Notification delivery window has expired')
+
         message = cls.render_planner_digest(notification.context, str(settings.WEB_BASE_URL))
 
         SMTPEmailTransport().send(
@@ -83,7 +88,6 @@ class NotificationsService(BaseService[Notification]):
 
     @classmethod
     def render_planner_digest(cls, context: dict[str, Any], web_base_url: str) -> PlannerDigestEmail:
-        """Render a saved snapshot without reading the current planner."""
         snapshot = PlannerDigestContext.model_validate(context)
         items = snapshot.items[:PLANNER_DIGEST_ITEMS_LIMIT]
 
