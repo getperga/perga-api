@@ -129,10 +129,9 @@ class NotificationsService(BaseService[Notification]):
         snapshot = PlannerDigestContext.model_validate(context)
         items = snapshot.items[:PLANNER_DIGEST_ITEMS_LIMIT]
 
-        subject = f'Your plan for {snapshot.day.isoformat()}'
+        subject = f'Your plan for {snapshot.day:%A, %Y-%m-%d}'
         template_context = {
             'subject': subject,
-            'count': len(snapshot.items),
             'items': items,
             'text_items': [' '.join(item.split()) for item in items],
             'remaining_count': len(snapshot.items) - len(items),

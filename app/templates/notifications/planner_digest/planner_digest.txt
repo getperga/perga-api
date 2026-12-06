@@ -1,8 +1,7 @@
 {% extends "base.txt" %}
-{% block content %}{{ count }} {{ 'task' if count == 1 else 'tasks' }}
-
+{% block content %}
 {% if not text_items %}
-No tasks planned for today. Plan your day.
+No tasks planned for today.
 {% else %}
 {% for item in text_items %}
 {{ loop.index }}. {{ item }}
