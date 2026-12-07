@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.10] - 2026-12-07
+
+### Added
+
+- daily planner digest emails
+- user preferences API with timezone and planner digest settings
+- SMTP email transport and notification templates
+- Celery worker, Beat and Redis setup
+
+### Changed
+
+- moved week_start_day and merge_weekends from user to preferences
+- updated dependencies
+
 ## [1.2.9] - 2026-11-30
 
 ### Added
