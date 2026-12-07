@@ -1,38 +1,96 @@
-# stable transitive libs versions, update together with requirements.txt
+# stable transitive libs versions; update with requirements.txt and requirements-dev.txt
+# grouped by their main parent; shared dependencies are listed once at the end
+
+# fastapi
 annotated-doc==0.0.7
+starlette==1.10.0
+
+# pydantic and pydantic-settings (also used by fastapi)
 annotated-types==0.8.0
-anyio==4.16.0
-botocore==1.43.127
-brotli==1.2.1
-certifi==2026.10.23
-cffi==2.1.1
+pydantic-core==2.41.5
+typing-inspection==0.4.5
+
+# sqlalchemy (also used by alembic)
+greenlet==3.5.6
+
+# alembic: mako templates
+mako==1.4.3
+
+# shared: jinja2 and mako
+markupsafe==3.0.4
+
+# celery[redis]: kombu transport, worker processes and command-line helpers
+amqp==5.4.2
+billiard==4.3.2
+click-didyoumean==0.3.1
+click-plugins==1.1.1.2
+click-repl==0.4.1
+kombu==5.7.0
+redis==8.2.0
+tzlocal==5.4.5
+vine==5.1.0
+
+# requests
 charset-normalizer==3.5.2
-click==8.5.1
-cryptography==50.0.2
+
+# beautifulsoup4 (also used by markdownify)
+soupsieve==4.1.2
+
+# pymdown-extensions
+pyyaml==6.0.3
+
+# weasyprint, including fonttools[woff]
+brotli==1.2.1
 cssselect2==0.10.1
 fonttools==4.68.0
-greenlet==3.5.6
-h11==0.16.0
-idna==3.20
-jmespath==1.1.0
-mako==1.4.3
-markupsafe==3.0.4
-packaging==26.3
-pyasn1==0.6.5
-pyasn1-modules==0.4.2
-pycparser==3.12
-pydantic-core==2.41.5
 pydyf==0.13.0
 pyphen==0.18.1
-pyyaml==6.0.3
-s3transfer==0.19.3
-six==1.17.0
-soupsieve==4.1.2
-starlette==1.10.0
 tinycss2==1.5.1
 tinyhtml5==2.1.0
-typing-extensions==4.16.0
-typing-inspection==0.4.5
-urllib3==2.8.0
 webencodings==0.6.1
 zopfli==0.4.3
+
+# boto3
+botocore==1.43.127
+jmespath==1.1.0
+s3transfer==0.19.3
+
+# google-auth
+cryptography==50.0.2
+pyasn1==0.6.5
+pyasn1-modules==0.4.2
+
+# shared: fastapi/starlette and httpx
+anyio==4.16.0
+
+# shared: requests and httpx
+certifi==2026.10.23
+
+# shared: weasyprint and cryptography; pycparser is required by cffi
+cffi==2.1.1
+pycparser==3.12
+
+# shared: celery and uvicorn
+click==8.5.1
+
+# shared: uvicorn and httpx/httpcore
+h11==0.16.0
+
+# shared: requests, httpx and anyio
+idna==3.20
+
+# shared: celery/kombu[redis] and pytest
+packaging==26.3
+
+# shared: celery/click-repl and ipython; wcwidth is required by prompt-toolkit
+prompt-toolkit==3.0.53
+wcwidth==0.9.3
+
+# shared: python-dateutil, markdownify and celery/amqp
+six==1.17.0
+
+# shared: validation, database, HTML parsing and command-line libraries
+typing-extensions==4.16.0
+
+# shared: requests and boto3/botocore
+urllib3==2.8.0

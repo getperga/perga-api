@@ -1,14 +1,12 @@
-from pydantic import BaseModel, computed_field, Field
-
-from app.const.planner import WeekStartDay
+from pydantic import BaseModel, ConfigDict, computed_field, Field
 
 
 class UserSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     username: str
     email: str
-    week_start_day: WeekStartDay
-    merge_weekends: bool
     google_id: str | None = None
     hashed_password: str | None = Field(None, exclude=True)
 
@@ -17,22 +15,18 @@ class UserSchema(BaseModel):
     def has_password(self) -> bool:
         return bool(self.hashed_password)
 
-    class Config:
-        from_attributes = True
 
 class UserCreateSchema(BaseModel):
     username: str
     email: str
     password: str
-    week_start_day: WeekStartDay = WeekStartDay.MONDAY
-    merge_weekends: bool = False
 
 
 class UserUpdateSchema(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
     username: str | None = None
     email: str | None = None
-    week_start_day: WeekStartDay | None = None
-    merge_weekends: bool | None = None
 
 
 class PasswordChangeSchema(BaseModel):

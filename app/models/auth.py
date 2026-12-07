@@ -1,7 +1,6 @@
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, ForeignKey, Integer, String, false, true
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, ForeignKey, Integer, String, true
 from sqlalchemy.orm import relationship
 
-from app.const.planner import WeekStartDay
 from app.core.database import Base
 from app.models.base import BaseModel
 
@@ -27,11 +26,14 @@ class User(BaseModel):
     # external auth
     google_id: str | None = Column(String(length=128), unique=True, index=True, nullable=True)
 
-    # Preferences
-    week_start_day: str = Column(String(length=32), default=WeekStartDay.MONDAY, nullable=False)
-    merge_weekends: bool = Column(Boolean, default=False, server_default=false(), nullable=False)
-
     # Relationships
+    preferences = relationship(
+        'UserPreferences', back_populates='user', uselist=False,
+        cascade='all, delete-orphan', single_parent=True, passive_deletes=True,
+    )
+    notifications = relationship(
+        'Notification', back_populates='user', cascade='all, delete-orphan', passive_deletes=True,
+    )
     planner_agendas = relationship("PlannerAgenda", back_populates="user")
     planner_day_items = relationship("PlannerDayItem", back_populates="user")
     planner_agenda_items = relationship("PlannerAgendaItem", back_populates="user")

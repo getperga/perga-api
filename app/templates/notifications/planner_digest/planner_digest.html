@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+{% if not items %}
+    <p>No tasks planned for today.</p>
+{% else %}
+    <ol>
+{% for item in items %}
+      <li style="margin-bottom:12px;white-space:pre-wrap">{{ item }}</li>
+{% endfor %}
+    </ol>
+{% if remaining_count %}
+    <p>{{ remaining_count }} more tasks in your planner.</p>
+{% endif %}
+{% endif %}
+    <p style="margin-top:32px"><a href="{{ planner_url }}" style="display:inline-block;padding:12px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:4px">Open planner</a></p>
+{% endblock %}
+{% block footer %}
+    <p style="font-size:13px"><a href="{{ settings_url }}">Turn off daily emails in Settings</a></p>
+{% endblock %}

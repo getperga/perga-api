@@ -18,22 +18,77 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    image: perga-api:local
     env_file:
       - .env
     volumes:
       - attachments_data:/app/data/attachments
     environment:
-      - POSTGRES_HOST=db
+      POSTGRES_HOST: db
+      CELERY_BROKER_URL: ${COMPOSE_CELERY_BROKER_URL:-redis://redis:6379/1}
+    restart: unless-stopped
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
-    restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/', timeout=3)"]
       interval: 30s
       timeout: 10s
       retries: 3
+
+  redis:
+    image: redis:7.4.12-bookworm@sha256:2e3eb11462c4e3759e6972678dd051d150ff54b1e60714b3c33b701260172a90
+    command: [redis-server, --appendonly, 'yes', --appendfsync, everysec, --maxmemory, '${REDIS_MAXMEMORY:-256mb}', --maxmemory-policy, noeviction]
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: perga-api:local
+    env_file:
+      - .env
+    volumes:
+      - attachments_data:/app/data/attachments
+    environment:
+      POSTGRES_HOST: db
+      CELERY_BROKER_URL: ${COMPOSE_CELERY_BROKER_URL:-redis://redis:6379/1}
+    restart: unless-stopped
+    command: [celery, -A, app.tasks.celery_app:celery_app, worker, --loglevel=INFO, --queues=perga_api.default, --concurrency=2, --hostname=default@%h]
+    depends_on:
+      app:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: perga-api:local
+    env_file:
+      - .env
+    volumes:
+      - attachments_data:/app/data/attachments
+    environment:
+      POSTGRES_HOST: db
+      CELERY_BROKER_URL: ${COMPOSE_CELERY_BROKER_URL:-redis://redis:6379/1}
+    restart: unless-stopped
+    command: [celery, -A, app.tasks.celery_app:celery_app, beat, --loglevel=INFO, --schedule=/tmp/perga-api-celerybeat]
+    depends_on:
+      app:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   nginx:
     build:
@@ -55,3 +110,4 @@ services:
 volumes:
   postgres_data:
   attachments_data:
+  redis_data:

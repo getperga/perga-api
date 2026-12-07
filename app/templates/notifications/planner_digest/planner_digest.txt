@@ -1,0 +1,18 @@
+{% extends "base.txt" %}
+{% block content %}
+{% if not text_items %}
+No tasks planned for today.
+{% else %}
+{% for item in text_items %}
+{{ loop.index }}. {{ item }}
+{% endfor %}
+{% if remaining_count %}
+{{ remaining_count }} more tasks in your planner.
+{% endif %}
+{% endif %}
+
+Open planner: {{ planner_url }}
+{% endblock %}
+{% block footer %}
+Turn off daily emails: {{ settings_url }}
+{% endblock %}
