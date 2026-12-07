@@ -58,6 +58,9 @@ class SMTPEmailTransport:
         return EmailTemporaryError('Cannot establish SMTP connection')
 
     def _build_message(self, recipient: str, subject: str, text: str, html: str | None) -> tuple[EmailMessage, str]:
+        if not recipient.strip():
+            raise EmailPermanentError('Invalid email address or message headers')
+
         try:
             address = Address(addr_spec=recipient)
             if not address.username or not address.domain:

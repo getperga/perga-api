@@ -121,7 +121,7 @@ def test_invalid_email_configuration(changes):
 
 
 @pytest.mark.parametrize('recipient, subject', [
-    ('', 'Plan'), ('@', 'Plan'), ('invalid', 'Plan'),
+    ('', 'Plan'), (' ', 'Plan'), ('\t', 'Plan'), ('@', 'Plan'), ('invalid', 'Plan'),
     ('a@example.test, b@example.test', 'Plan'),
     ('user@example.test\r\nBcc: other@example.test', 'Plan'),
     ('user@example.test', 'Plan\r\nBcc: other@example.test'),

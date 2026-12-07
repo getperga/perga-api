@@ -8,6 +8,7 @@ ARG LIBGD_SECURITY_VERSION=2.3.3-14~deb13u3
 ARG NGHTTP2_SECURITY_VERSION=1.64.0-1.1+deb13u2
 ARG ZSTD_SECURITY_VERSION=1.5.7+dfsg-1+deb13u1
 ARG SHADOW_SECURITY_VERSION=1:4.17.4-2+deb13u1
+ARG OPENSSL_SECURITY_VERSION=3.5.10-1~deb13u1
 
 # apply vendor security builds without changing the nginx release
 RUN apt-get update \
@@ -18,5 +19,7 @@ RUN apt-get update \
         libfreetype6="$FREETYPE_SECURITY_VERSION" libgd3="$LIBGD_SECURITY_VERSION" \
         libnghttp2-14="$NGHTTP2_SECURITY_VERSION" libzstd1="$ZSTD_SECURITY_VERSION" \
         login.defs="$SHADOW_SECURITY_VERSION" passwd="$SHADOW_SECURITY_VERSION" \
+        libssl3t64="$OPENSSL_SECURITY_VERSION" openssl="$OPENSSL_SECURITY_VERSION" \
+        openssl-provider-legacy="$OPENSSL_SECURITY_VERSION" \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' zlib1g)" ge "$ZLIB_MIN_VERSION" \
     && rm -rf /var/lib/apt/lists/*

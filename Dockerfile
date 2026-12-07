@@ -11,6 +11,7 @@ FROM python:3.11.18-slim-trixie@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769
 ARG GLIBC_SECURITY_VERSION=2.41-12+deb13u5
 ARG ZSTD_SECURITY_VERSION=1.5.7+dfsg-1+deb13u1
 ARG SHADOW_SECURITY_VERSION=1:4.17.4-2+deb13u1
+ARG OPENSSL_SECURITY_VERSION=3.5.10-1~deb13u1
 
 # install runtime libraries for WeasyPrint and image handling without headers
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -19,6 +20,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libzstd1="$ZSTD_SECURITY_VERSION" \
     login.defs="$SHADOW_SECURITY_VERSION" \
     passwd="$SHADOW_SECURITY_VERSION" \
+    libssl3t64="$OPENSSL_SECURITY_VERSION" \
+    openssl="$OPENSSL_SECURITY_VERSION" \
+    openssl-provider-legacy="$OPENSSL_SECURITY_VERSION" \
     tzdata \
     libcairo2 \
     libpango-1.0-0 \
