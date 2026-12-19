@@ -1,5 +1,7 @@
-from fastapi import HTTPException, Request, Response
+from hashlib import sha256
 from urllib.parse import urlsplit
+
+from fastapi import HTTPException, Request, Response
 
 from app.const.auth import REFRESH_TOKEN_EXPIRE_DAYS
 from app.core.config import settings
@@ -14,16 +16,17 @@ __all__ = (
 class BrowserSessionHelper:
     BROWSER_SESSION_HEADER = 'X-Perga-Session'
     BROWSER_SESSION_VALUE = 'browser'
-    SECURE_REFRESH_COOKIE = '__Host-perga_refresh'
-    LOCAL_REFRESH_COOKIE = 'perga_refresh'
+    SECURE_REFRESH_COOKIE_PREFIX = '__Host-perga_refresh_'
+    LOCAL_REFRESH_COOKIE_PREFIX = 'perga_refresh_'
     LOCAL_REFRESH_COOKIE_PATH = f'{settings.API_V1_STR}/auth/'
     LOOPBACK_HOSTS = {'localhost', '127.0.0.1', '::1'}
 
     @classmethod
     def get_browser_cookie(cls, origin: str) -> tuple[str, str, bool]:
+        origin_key = sha256(origin.encode()).hexdigest()
         if origin.startswith('https://'):
-            return cls.SECURE_REFRESH_COOKIE, '/', True
-        return cls.LOCAL_REFRESH_COOKIE, cls.LOCAL_REFRESH_COOKIE_PATH, False
+            return f'{cls.SECURE_REFRESH_COOKIE_PREFIX}{origin_key}', '/', True
+        return f'{cls.LOCAL_REFRESH_COOKIE_PREFIX}{origin_key}', cls.LOCAL_REFRESH_COOKIE_PATH, False
 
     @classmethod
     def get_browser_origin(cls, request: Request) -> str | None:

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.11]
+
+### Fixed
+
+- isolated browser sessions by Web origin
+
 ## [1.2.10] - 2026-12-07
 
 ### Added
