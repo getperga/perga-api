@@ -1,5 +1,6 @@
 import datetime as dt
 import logging
+from email.utils import make_msgid
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
@@ -10,14 +11,23 @@ from app.const.notifications import (
     PLANNER_DIGEST_SEND_TIME_LIMIT, NOTIFICATION_TEMPLATES_DIR, NotificationStatus, NotificationType,
     PLANNER_DIGEST_ITEMS_LIMIT, NOTIFICATION_SEND_ATTEMPTS_LIMIT,
 )
+from app.const.planner import PlannerItemState
 from app.core.config import settings
 from app.core.email import EmailError, SMTPEmailTransport
-from app.models import Notification, User
-from app.schemas.notifications import PlannerDigestContext, PlannerDigestEmail
+from app.models import Notification, PlannerDayItem, User
+from app.schemas.notifications import PlannerDigestContext, PlannerDigestEmail, PlannerDigestItem
 from app.services.base_service import BaseService
 
 
 logger = logging.getLogger(__name__)
+
+STATUS_SYMBOLS = {
+    PlannerItemState.COMPLETED: '☑',
+    PlannerItemState.TODO: '☐',
+    PlannerItemState.SNOOZED: '◷',
+    PlannerItemState.DROPPED: '⊟',
+}
+STATUS_ICONS_DIR = NOTIFICATION_TEMPLATES_DIR / 'planner_digest' / 'icons'
 
 
 class NotificationsService(BaseService[Notification]):
@@ -100,6 +110,7 @@ class NotificationsService(BaseService[Notification]):
         try:
             SMTPEmailTransport().send(
                 recipient=user.email, subject=message.subject, text=message.text, html=message.html,
+                inline_pngs=message.inline_pngs,
             )
         except EmailError:
             status = (
@@ -124,17 +135,44 @@ class NotificationsService(BaseService[Notification]):
             f'attempts={notification.attempts} delay_seconds={delay_seconds:.0f}',
         )
 
+    @staticmethod
+    def build_planner_digest(db: Session, user_id: int, day: dt.date) -> PlannerDigestContext:
+        yesterday = day - dt.timedelta(days=1)
+        items = db.query(PlannerDayItem.day, PlannerDayItem.text, PlannerDayItem.state).filter(
+            PlannerDayItem.user_id == user_id,
+            PlannerDayItem.is_deleted.is_(False),
+            PlannerDayItem.text.is_not(None),
+            PlannerDayItem.day.in_((yesterday, day)),
+            (PlannerDayItem.day == yesterday) | (PlannerDayItem.state == PlannerItemState.TODO),
+        ).order_by(PlannerDayItem.day, PlannerDayItem.index, PlannerDayItem.id).all()
+
+        return PlannerDigestContext(
+            day=day,
+            today_items=[item.text for item in items if item.day == day],
+            yesterday_items=[
+                PlannerDigestItem(text=item.text, state=item.state) for item in items if item.day == yesterday
+            ],
+        )
+
     @classmethod
     def render_planner_digest(cls, context: dict[str, Any], web_base_url: str) -> PlannerDigestEmail:
         snapshot = PlannerDigestContext.model_validate(context)
-        items = snapshot.items[:PLANNER_DIGEST_ITEMS_LIMIT]
-
+        today_items = [
+            PlannerDigestItem(text=text, state=PlannerItemState.TODO)
+            for text in snapshot.today_items[:PLANNER_DIGEST_ITEMS_LIMIT]
+        ]
+        yesterday_items = snapshot.yesterday_items[:PLANNER_DIGEST_ITEMS_LIMIT]
+        states = {item.state for item in today_items + yesterday_items}
+        icon_ids = {state: make_msgid()[1:-1] for state in states}
         subject = f'Your plan for {snapshot.day:%A, %Y-%m-%d}'
         template_context = {
             'subject': subject,
-            'items': items,
-            'text_items': [' '.join(item.split()) for item in items],
-            'remaining_count': len(snapshot.items) - len(items),
+            'today_items': today_items,
+            'remaining_count': len(snapshot.today_items) - len(today_items),
+            'yesterday_items': yesterday_items,
+            'icon_ids': icon_ids,
+            'status_symbols': STATUS_SYMBOLS,
+            'yesterday_remaining_count': len(snapshot.yesterday_items) - len(yesterday_items),
             'planner_url': f"{web_base_url.rstrip('/')}/planner/",
             'settings_url': f"{web_base_url.rstrip('/')}/settings/planner/",
         }
@@ -143,4 +181,8 @@ class NotificationsService(BaseService[Notification]):
             subject=subject,
             text=cls._templates.get_template('planner_digest/planner_digest.txt').render(**template_context).strip(),
             html=cls._templates.get_template('planner_digest/planner_digest.html').render(**template_context).strip(),
+            inline_pngs={
+                content_id: (STATUS_ICONS_DIR / f'{state.value}.png').read_bytes()
+                for state, content_id in icon_ids.items()
+            },
         )

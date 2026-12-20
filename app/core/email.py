@@ -57,7 +57,10 @@ class SMTPEmailTransport:
             return EmailPermanentError('SMTP session setup failed')
         return EmailTemporaryError('Cannot establish SMTP connection')
 
-    def _build_message(self, recipient: str, subject: str, text: str, html: str | None) -> tuple[EmailMessage, str]:
+    def _build_message(
+        self, recipient: str, subject: str, text: str, html: str | None,
+        inline_pngs: dict[str, bytes] | None = None,
+    ) -> tuple[EmailMessage, str]:
         if not recipient.strip():
             raise EmailPermanentError('Invalid email address or message headers')
 
@@ -75,16 +78,24 @@ class SMTPEmailTransport:
             message.set_content(text)
             if html is not None:
                 message.add_alternative(html, subtype='html')
+                html_part = message.get_payload()[-1]
+                for content_id, data in (inline_pngs or {}).items():
+                    html_part.add_related(
+                        data, maintype='image', subtype='png', cid=f'<{content_id}>', disposition='inline',
+                    )
         except (ValueError, MessageError):
             raise EmailPermanentError('Invalid email address or message headers') from None
 
         return message, address.addr_spec
 
-    def send(self, *, recipient: str, subject: str, text: str, html: str | None = None) -> None:
+    def send(
+        self, *, recipient: str, subject: str, text: str, html: str | None = None,
+        inline_pngs: dict[str, bytes] | None = None,
+    ) -> None:
         if not settings.IS_EMAIL_ENABLED:
             raise EmailDisabledError('Email is disabled')
 
-        message, recipient = self._build_message(recipient, subject, text, html)
+        message, recipient = self._build_message(recipient, subject, text, html, inline_pngs)
         client = None
         is_delivery_in_progress = False
 
