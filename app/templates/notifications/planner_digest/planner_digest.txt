@@ -1,16 +1,26 @@
 {% extends "base.txt" %}
 {% block content %}
-{% if not text_items %}
+{% if not today_items %}
 No tasks planned for today.
 {% else %}
-{% for item in text_items %}
-{{ loop.index }}. {{ item }}
+{% for item in today_items %}
+{{ status_symbols[item.state] }} {{ ' '.join(item.text.split()) }}
 {% endfor %}
 {% if remaining_count %}
 {{ remaining_count }} more tasks in your planner.
 {% endif %}
 {% endif %}
 
+{% if yesterday_items %}
+Yesterday review
+{% for item in yesterday_items %}
+{{ status_symbols[item.state] }} {{ ' '.join(item.text.split()) }}
+{% endfor %}
+{% if yesterday_remaining_count %}
+{{ yesterday_remaining_count }} more tasks in your planner.
+{% endif %}
+
+{% endif %}
 Open planner: {{ planner_url }}
 {% endblock %}
 {% block footer %}

@@ -1,9 +1,8 @@
 import datetime as dt
 
 from app.const.notifications import PLANNER_DIGEST_SEND_TIME_LIMIT, NotificationStatus, NotificationType
-from app.const.planner import PlannerItemState
 from app.core.database import SessionLocal
-from app.models import Notification, PlannerDayItem
+from app.models import Notification
 from app.services.notifications_service import NotificationsService
 from app.tasks.celery_app import celery_app
 
@@ -26,20 +25,18 @@ def send_notification_task(notification_id: int) -> None:
             NotificationsService.complete(db, notification, NotificationStatus.FAILED)
             return
 
-        if notification.notification_type == NotificationType.PLANNER_DIGEST and 'items' not in notification.context:
+        if (
+            notification.notification_type == NotificationType.PLANNER_DIGEST
+            and {'today_items', 'items'}.isdisjoint(notification.context)
+        ):
             try:
                 day = dt.date.fromisoformat(notification.context['day'])
-            except (KeyError, TypeError, ValueError):
+                snapshot = NotificationsService.build_planner_digest(db, notification.user_id, day)
+            except (KeyError, TypeError, ValueError, OverflowError):
                 NotificationsService.complete(db, notification, NotificationStatus.FAILED)
                 return
 
-            items = db.query(PlannerDayItem).filter(
-                PlannerDayItem.user_id == notification.user_id,
-                PlannerDayItem.day == day,
-                PlannerDayItem.state == PlannerItemState.TODO,
-                PlannerDayItem.is_deleted.is_(False),
-            ).order_by(PlannerDayItem.index, PlannerDayItem.id).all()
-            notification.context = {**notification.context, 'items': [item.text for item in items]}
+            notification.context = snapshot.model_dump(mode='json')
             db.commit()
 
         NotificationsService.send_notification(db, notification.id)

@@ -35,6 +35,8 @@ class Settings(BaseSettings):
 
     IS_EMAIL_ENABLED: bool = False
     EMAIL_FROM: str | None = None
+    EMAIL_FROM_NAME: str = 'Perga'
+    EMAIL_REPLY_TO: str | None = None
     SMTP_HOST: str | None = None
     SMTP_PORT: int = Field(default=587, ge=1, le=65535)
     SMTP_USERNAME: str | None = None
@@ -107,12 +109,21 @@ class Settings(BaseSettings):
 
         return self
 
-    @field_validator('EMAIL_FROM', 'SMTP_HOST', 'SMTP_USERNAME', 'SMTP_PASSWORD', mode='before')
+    @field_validator(
+        'EMAIL_FROM', 'EMAIL_REPLY_TO', 'SMTP_HOST', 'SMTP_USERNAME', 'SMTP_PASSWORD', mode='before',
+    )
     @classmethod
     def normalize_empty_email_setting(cls, value):
         if value == '':
             return None
         return value
+
+    @field_validator('EMAIL_FROM_NAME')
+    @classmethod
+    def validate_email_from_name(cls, sender_name: str) -> str:
+        if '\r' in sender_name or '\n' in sender_name:
+            raise ValueError('EMAIL_FROM_NAME must be a single line')
+        return sender_name.strip()
 
     @model_validator(mode='after')
     def validate_email_config(self):
@@ -124,19 +135,25 @@ class Settings(BaseSettings):
         if not self.EMAIL_FROM:
             raise ValueError('EMAIL_FROM is required when email is enabled')
 
-        try:
-            sender = Address(addr_spec=self.EMAIL_FROM)
-        except (ValueError, MessageError):
-            raise ValueError('EMAIL_FROM must be a single email address') from None
-
-        if not sender.username or not sender.domain:
-            raise ValueError('EMAIL_FROM must be a single email address')
+        self._validate_email_address('EMAIL_FROM', self.EMAIL_FROM)
+        if self.EMAIL_REPLY_TO is not None:
+            self._validate_email_address('EMAIL_REPLY_TO', self.EMAIL_REPLY_TO)
 
         password = self.SMTP_PASSWORD.get_secret_value() if self.SMTP_PASSWORD else None
         if bool(self.SMTP_USERNAME) != bool(password):
             raise ValueError('SMTP_USERNAME and SMTP_PASSWORD must be configured together')
 
         return self
+
+    @staticmethod
+    def _validate_email_address(setting_name: str, email_address: str) -> None:
+        try:
+            address = Address(addr_spec=email_address)
+        except (ValueError, MessageError):
+            raise ValueError(f'{setting_name} must be a single email address') from None
+
+        if not address.username or not address.domain:
+            raise ValueError(f'{setting_name} must be a single email address')
 
     class Config:
         env_file = '.env'

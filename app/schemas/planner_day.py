@@ -2,30 +2,20 @@ from datetime import date
 from pydantic import BaseModel
 
 from app.const.planner import PlannerItemState
+from app.schemas.planner_item import PlannerItemContent, PlannerItemUpdate
 
 
-# Base schemas for planner items
-class BasePlannerItemBaseSchema(BaseModel):
-    text: str
-    index: int
-    state: PlannerItemState
-
-
-class PlannerDayItemCreateSchema(BaseModel):
+class PlannerDayItemCreateSchema(PlannerItemContent):
     day: date
-    text: str
 
 
-class PlannerDayItemUpdateSchema(BaseModel):
+class PlannerDayItemUpdateSchema(PlannerItemUpdate):
     day: date | None = None
-    text: str | None = None
-    state: PlannerItemState | None = None
 
 
-class PlannerDayItemSchema(BaseModel):
+class PlannerDayItemSchema(PlannerItemContent):
     id: int
     day: date
-    text: str
     state: PlannerItemState
 
 

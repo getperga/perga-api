@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 
 from app.const.planner import PlannerAgendaType, PlannerItemState, PlannerAgendaAction
-from app.schemas.planner_day import BasePlannerItemBaseSchema
+from app.schemas.planner_item import PlannerItemContent, PlannerItemUpdate
 
 
 class PlannerAgendaCreateSchema(BaseModel):
@@ -29,20 +29,19 @@ class PlannerAgendaSchema(BaseModel):
 
 
 # Agenda Item schemas
-class PlannerAgendaItemCreateSchema(BaseModel):
+class PlannerAgendaItemCreateSchema(PlannerItemContent):
     agenda_id: int
-    text: str
 
 
-class PlannerAgendaItemUpdateSchema(BaseModel):
+class PlannerAgendaItemUpdateSchema(PlannerItemUpdate):
     agenda_id: int | None = None
-    text: str | None = None
-    state: PlannerItemState | None = None
 
 
-class PlannerAgendaItemSchema(BasePlannerItemBaseSchema):
+class PlannerAgendaItemSchema(PlannerItemContent):
     id: int
     agenda_id: int
+    index: int
+    state: PlannerItemState
 
 
 class PlannerAgendasWithItemsSchema(BaseModel):

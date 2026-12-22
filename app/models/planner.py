@@ -1,7 +1,7 @@
-from sqlalchemy import Column, String, Integer, Date, ForeignKey, Index, UniqueConstraint, text as sql_text
+from sqlalchemy import JSON, Column, String, Integer, Date, ForeignKey, Index, UniqueConstraint, text as sql_text
 from sqlalchemy.orm import relationship
 
-from app.const.planner import PlannerAgendaType, PlannerItemState
+from app.const.planner import PLANNER_ITEM_TEXT_LIMIT, PlannerAgendaType, PlannerItemState
 from app.models.base import BaseModel
 
 
@@ -38,7 +38,8 @@ class PlannerAgenda(BaseModel):
 class BasePlannerItem(BaseModel):
     __abstract__ = True
 
-    text = Column(String(length=256))
+    text = Column(String(length=PLANNER_ITEM_TEXT_LIMIT))
+    note_links = Column(JSON, nullable=False, default=list, server_default='[]')
     index = Column(Integer, default=0)
     state = Column(String(length=32), nullable=False, default=PlannerItemState.TODO)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)

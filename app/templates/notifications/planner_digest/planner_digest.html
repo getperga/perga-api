@@ -1,15 +1,33 @@
 {% extends "base.html" %}
+{% block header %}
+    <div style="margin-left:-7px;font-size:18px;font-weight:bold;line-height:36px">
+      <img src="cid:{{ logo_content_id }}" alt="" width="36" height="36"
+        style="width:36px;height:36px;vertical-align:middle;border-radius:6px">Perga
+    </div>
+{% endblock %}
+{% macro task_list(tasks) %}
+    <ul style="list-style:none;padding:0;margin:16px 0">
+{% for item in tasks %}
+      <li style="margin-bottom:12px;white-space:pre-wrap"><img
+        src="cid:{{ icon_ids[item.state] }}" alt="{{ item.label }}" title="{{ item.label }}" width="18" height="18"
+        style="width:18px;height:18px;vertical-align:-3px;margin-right:8px">{{ item.text }}</li>
+{% endfor %}
+    </ul>
+{% endmacro %}
 {% block content %}
-{% if not items %}
+{% if not today_items %}
     <p>No tasks planned for today.</p>
 {% else %}
-    <ol>
-{% for item in items %}
-      <li style="margin-bottom:12px;white-space:pre-wrap">{{ item }}</li>
-{% endfor %}
-    </ol>
+{{ task_list(today_items) }}
 {% if remaining_count %}
     <p>{{ remaining_count }} more tasks in your planner.</p>
+{% endif %}
+{% endif %}
+{% if yesterday_items %}
+    <h2 style="font-size:20px">Yesterday review</h2>
+{{ task_list(yesterday_items) }}
+{% if yesterday_remaining_count %}
+    <p>{{ yesterday_remaining_count }} more tasks in your planner.</p>
 {% endif %}
 {% endif %}
     <p style="margin-top:32px"><a href="{{ planner_url }}" style="display:inline-block;padding:12px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:4px">Open planner</a></p>
