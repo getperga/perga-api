@@ -2,6 +2,16 @@
 
 ## [1.2.11]
 
+### Added
+
+- support for note_links in planner items
+- EMAIL_FROM_NAME and EMAIL_REPLY_TO settings
+
+### Changed
+
+- planner digests now show yesterday tasks, statuses and linked note titles
+- updated glibc in the Docker image
+
 ### Fixed
 
 - isolated browser sessions by Web origin
