@@ -1,6 +1,8 @@
 import smtplib
 import ssl
 import traceback
+from email import policy
+from email.parser import BytesParser
 from pathlib import Path
 from unittest.mock import Mock, call
 
@@ -64,7 +66,8 @@ def test_send_multipart_email(smtp_clients, monkeypatch):
     assert context.check_hostname is True
     client.login.assert_called_once_with('smtp-user', 'smtp-password')
     message = client.send_message.call_args.args[0]
-    assert message['From'] == config.EMAIL_FROM
+    assert message['From'] == f'Perga <{config.EMAIL_FROM}>'
+    assert 'Reply-To' not in message
     assert message['To'] == 'user@example.test'
     assert message['Subject'] == 'План дня'
     assert message['Date']
@@ -76,6 +79,22 @@ def test_send_multipart_email(smtp_clients, monkeypatch):
     }
     client.quit.assert_called_once()
     client.close.assert_called_once()
+
+
+@pytest.mark.parametrize('sender_name', ['Планер, команда Perga', ''])
+def test_sender_name_in_email_header_only(sender_name, smtp_clients, monkeypatch):
+    client, _ = smtp_clients
+    config = make_settings(EMAIL_FROM_NAME=sender_name)
+    monkeypatch.setattr('app.core.email.settings', config)
+
+    SMTPEmailTransport().send(recipient='user@example.test', subject='Plan', text='Tasks')
+
+    message = client.send_message.call_args.args[0]
+    parsed_message = BytesParser(policy=policy.default).parsebytes(message.as_bytes(policy=policy.SMTP))
+    sender, = parsed_message['From'].addresses
+    assert sender.display_name == sender_name
+    assert sender.addr_spec == config.EMAIL_FROM
+    assert client.send_message.call_args.kwargs['from_addr'] == config.EMAIL_FROM
 
 
 def test_plain_text_without_authentication(smtp_clients, monkeypatch):
@@ -103,6 +122,7 @@ def test_env_example_starts_with_email_disabled():
     config = Settings(_env_file=Path(__file__).resolve().parents[2] / '.env.example')
     assert config.IS_EMAIL_ENABLED is False
     assert config.EMAIL_FROM is None
+    assert config.EMAIL_REPLY_TO is None
     assert config.SMTP_HOST is None
     assert config.SMTP_USERNAME is None
     assert config.SMTP_PASSWORD is None
@@ -111,6 +131,10 @@ def test_env_example_starts_with_email_disabled():
 @pytest.mark.parametrize('changes', [
     {'SMTP_HOST': None}, {'SMTP_HOST': ''}, {'SMTP_HOST': ' '},
     {'EMAIL_FROM': None}, {'EMAIL_FROM': ''}, {'EMAIL_FROM': '@'},
+    {'EMAIL_FROM_NAME': 'Perga\r\nBcc: other@example.test'},
+    {'EMAIL_REPLY_TO': 'support'},
+    {'EMAIL_REPLY_TO': 'a@example.test, b@example.test'},
+    {'EMAIL_REPLY_TO': 'support@example.test\r\nBcc: other@example.test'},
     {'EMAIL_FROM': 'a@example.test, b@example.test'}, {'SMTP_USERNAME': 'user'},
     {'SMTP_PASSWORD': 'password'}, {'SMTP_PORT': 0}, {'SMTP_PORT': 65536},
     {'SMTP_TIMEOUT_SECONDS': 0}, {'SMTP_TIMEOUT_SECONDS': float('inf')},

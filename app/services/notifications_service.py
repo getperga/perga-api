@@ -28,7 +28,9 @@ STATUS_SYMBOLS = {
     PlannerItemState.SNOOZED: '◷',
     PlannerItemState.DROPPED: '⊟',
 }
-STATUS_ICONS_DIR = NOTIFICATION_TEMPLATES_DIR / 'planner_digest' / 'icons'
+PLANNER_DIGEST_DIR = NOTIFICATION_TEMPLATES_DIR / 'planner_digest'
+STATUS_ICONS_DIR = PLANNER_DIGEST_DIR / 'icons'
+PERGA_LOGO_PATH = PLANNER_DIGEST_DIR / 'perga.png'
 
 
 class NotificationsService(BaseService[Notification]):
@@ -111,7 +113,7 @@ class NotificationsService(BaseService[Notification]):
         try:
             SMTPEmailTransport().send(
                 recipient=user.email, subject=message.subject, text=message.text, html=message.html,
-                inline_pngs=message.inline_pngs,
+                inline_pngs=message.inline_pngs, reply_to=settings.EMAIL_REPLY_TO,
             )
         except EmailError:
             status = (
@@ -170,9 +172,15 @@ class NotificationsService(BaseService[Notification]):
         yesterday_items = snapshot.yesterday_items[:PLANNER_DIGEST_ITEMS_LIMIT]
         states = {item.state for item in today_items + yesterday_items}
         icon_ids = {state: make_msgid()[1:-1] for state in states}
+        logo_content_id = make_msgid()[1:-1]
+        inline_pngs = {logo_content_id: PERGA_LOGO_PATH.read_bytes()}
+        for state, content_id in icon_ids.items():
+            inline_pngs[content_id] = (STATUS_ICONS_DIR / f'{state.value}.png').read_bytes()
+
         subject = f'Your plan for {snapshot.day:%A, %Y-%m-%d}'
         template_context = {
             'subject': subject,
+            'logo_content_id': logo_content_id,
             'today_items': today_items,
             'remaining_count': len(snapshot.today_items) - len(today_items),
             'yesterday_items': yesterday_items,
@@ -187,8 +195,5 @@ class NotificationsService(BaseService[Notification]):
             subject=subject,
             text=cls._templates.get_template('planner_digest/planner_digest.txt').render(**template_context).strip(),
             html=cls._templates.get_template('planner_digest/planner_digest.html').render(**template_context).strip(),
-            inline_pngs={
-                content_id: (STATUS_ICONS_DIR / f'{state.value}.png').read_bytes()
-                for state, content_id in icon_ids.items()
-            },
+            inline_pngs=inline_pngs,
         )

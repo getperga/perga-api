@@ -1,7 +1,7 @@
 import datetime as dt
 from email import policy
 from email.parser import BytesParser
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from sqlalchemy import create_engine
@@ -50,7 +50,7 @@ def test_digest_includes_yesterday_in_planner_order():
     assert message.html.count('list-style:none') == 2
     assert '☐ Today only' in message.text.splitlines()
     assert '☐ Read <draft>\n☑ Send\n◷ Call\n⊟ Cancel' in message.text
-    assert len(message.inline_pngs) == 4
+    assert len(message.inline_pngs) == 5
     rows = message.html.split('<li ')[1:]
     expected = [
         ('Todo', 'Today only'), ('Todo', 'Read\n&lt;draft&gt;'),
@@ -64,14 +64,13 @@ def test_digest_includes_yesterday_in_planner_order():
 def test_today_only_digest_has_empty_checkboxes():
     context = {'day': DAY.isoformat(), 'today_items': ['First', 'Second']}
     message = NotificationsService.render_planner_digest(context, WEB_URL)
-    assert len(message.inline_pngs) == 1
-    icon_id = next(iter(message.inline_pngs))
-    assert message.html.count(f'src="cid:{icon_id}"') == 2
+    image_reference_counts = [message.html.count(f'src="cid:{content_id}"') for content_id in message.inline_pngs]
+    assert sorted(image_reference_counts) == [1, 2]
     assert message.html.count('title="Todo"') == 2
     assert '☐ First\n☐ Second' in message.text
 
 
-def test_digest_embeds_each_visible_checkbox_once(monkeypatch):
+def test_digest_embeds_logo_and_each_visible_checkbox_once(monkeypatch):
     monkeypatch.setattr(settings, 'EMAIL_FROM', 'planner@example.com')
     context = {
         'day': DAY.isoformat(),
@@ -89,14 +88,42 @@ def test_digest_embeds_each_visible_checkbox_once(monkeypatch):
     parsed = BytesParser(policy=policy.default).parsebytes(message.as_bytes())
     assert parsed.get_body(('plain',)).get_content().strip() == digest.text
     html = parsed.get_body(('html',)).get_content()
-    assert html.count('src="cid:') == 3
+    assert html.count('src="cid:') == 4
     images = [part for part in parsed.walk() if part.get_content_type() == 'image/png']
-    assert len(images) == 2
+    assert len(images) == 3
     for image in images:
         content_id = image['Content-ID'].strip('<>')
         assert f'src="cid:{content_id}"' in html
         assert image.get_content_disposition() == 'inline'
         assert image.get_content() == digest.inline_pngs[content_id]
+
+
+@pytest.mark.parametrize('reply_to', ['support@example.test', None])
+def test_digest_uses_configured_reply_to_without_changing_delivery(monkeypatch, reply_to):
+    monkeypatch.setattr(settings, 'IS_EMAIL_ENABLED', True)
+    monkeypatch.setattr(settings, 'WEB_BASE_URL', WEB_URL)
+    monkeypatch.setattr(settings, 'EMAIL_FROM', 'notifications@mail.example.test')
+    monkeypatch.setattr(settings, 'EMAIL_REPLY_TO', reply_to)
+    monkeypatch.setattr(settings, 'SMTP_USERNAME', None)
+    notification = Mock(
+        id=1, is_sent=False, status=NotificationStatus.PENDING, attempts=0,
+        send_dt=dt.datetime.now(dt.timezone.utc), context={'day': DAY.isoformat(), 'today_items': []},
+    )
+    notification.user.email = 'reader@example.test'
+    notification.user.preferences.is_planner_digest_enabled = True
+    db = Mock(spec=Session)
+    notification_query = db.query.return_value.filter.return_value.populate_existing.return_value
+    notification_query.with_for_update.return_value.first.return_value = notification
+
+    with patch('app.core.email.smtplib.SMTP') as smtp:
+        smtp.return_value.send_message.return_value = {}
+        NotificationsService.send_notification(db, notification.id)
+
+    delivery = smtp.return_value.send_message.call_args
+    message = BytesParser(policy=policy.default).parsebytes(delivery.args[0].as_bytes())
+    assert message.get('Reply-To') == reply_to
+    assert message['From'].addresses[0].addr_spec == settings.EMAIL_FROM
+    assert delivery.kwargs == {'from_addr': settings.EMAIL_FROM, 'to_addrs': [notification.user.email]}
 
 
 def test_yesterday_has_its_own_limit():
@@ -106,7 +133,7 @@ def test_yesterday_has_its_own_limit():
         'yesterday_items': [{'text': 'Earlier', 'state': 'todo'}] * (PLANNER_DIGEST_ITEMS_LIMIT + 2),
     }
     message = NotificationsService.render_planner_digest(context, WEB_URL)
-    assert len(message.inline_pngs) == 1
+    assert len(message.inline_pngs) == 2
     for body in (message.text, message.html):
         assert body.count('Today only') == PLANNER_DIGEST_ITEMS_LIMIT
         assert body.count('Earlier') == PLANNER_DIGEST_ITEMS_LIMIT
@@ -118,7 +145,9 @@ def test_empty_today():
     empty = NotificationsService.render_planner_digest(context, WEB_URL)
     assert 'Yesterday' not in empty.text
     assert 'Yesterday' not in empty.html
-    assert not empty.inline_pngs
+    logo_content_id, = empty.inline_pngs
+    assert empty.inline_pngs[logo_content_id].startswith(b'\x89PNG\r\n\x1a\n')
+    assert empty.html.index(f'src="cid:{logo_content_id}"') < empty.html.index('Perga') < empty.html.index('<h1')
 
     context['yesterday_items'] = [{'text': 'Yesterday only', 'state': 'completed'}]
     message = NotificationsService.render_planner_digest(context, WEB_URL)

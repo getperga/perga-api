@@ -59,7 +59,7 @@ class SMTPEmailTransport:
 
     def _build_message(
         self, recipient: str, subject: str, text: str, html: str | None,
-        inline_pngs: dict[str, bytes] | None = None,
+        inline_pngs: dict[str, bytes] | None = None, *, reply_to: str | None = None,
     ) -> tuple[EmailMessage, str]:
         if not recipient.strip():
             raise EmailPermanentError('Invalid email address or message headers')
@@ -70,7 +70,9 @@ class SMTPEmailTransport:
                 raise ValueError('Recipient must be a single email address')
 
             message = EmailMessage()
-            message['From'] = settings.EMAIL_FROM
+            message['From'] = Address(display_name=settings.EMAIL_FROM_NAME, addr_spec=settings.EMAIL_FROM)
+            if reply_to:
+                message['Reply-To'] = Address(addr_spec=reply_to)
             message['To'] = address
             message['Subject'] = subject
             message['Date'] = formatdate(localtime=False)
@@ -90,12 +92,12 @@ class SMTPEmailTransport:
 
     def send(
         self, *, recipient: str, subject: str, text: str, html: str | None = None,
-        inline_pngs: dict[str, bytes] | None = None,
+        inline_pngs: dict[str, bytes] | None = None, reply_to: str | None = None,
     ) -> None:
         if not settings.IS_EMAIL_ENABLED:
             raise EmailDisabledError('Email is disabled')
 
-        message, recipient = self._build_message(recipient, subject, text, html, inline_pngs)
+        message, recipient = self._build_message(recipient, subject, text, html, inline_pngs, reply_to=reply_to)
         client = None
         is_delivery_in_progress = False
 
