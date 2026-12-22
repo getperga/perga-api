@@ -9,6 +9,7 @@ from app.core.index_utils import set_sequential_indexes
 from app.models.planner import PlannerDayItem
 from app.schemas.planner_day import PlannerDayItemCreateSchema, PlannerDayItemUpdateSchema
 from app.services.base_service import BaseService
+from app.services.planner_note_links import validate_new_note_links
 
 # Get logger for this module
 logger = logging.getLogger(__name__)
@@ -52,6 +53,7 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
 
     @classmethod
     def create_day_item(cls, db: Session, item: PlannerDayItemCreateSchema, user_id: int) -> PlannerDayItem:
+        validate_new_note_links(db, user_id, item.note_links)
         new_index = cls.get_new_item_index(db, item.day, user_id)
 
         db_item = PlannerDayItem(**item.model_dump(), index=new_index, user_id=user_id)
@@ -69,6 +71,7 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
         if not db_item:
             return None
 
+        validate_new_note_links(db, user_id, item.note_links, existing_note_links=db_item.note_links)
         update_data = item.model_dump(exclude_unset=True)
         for field, new_value in update_data.items():
             setattr(db_item, field, new_value)
@@ -116,6 +119,7 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
             user_id=user_id,
             day=day,
             text=db_item.text,
+            note_links=db_item.note_links,
             index=new_index
         )
         db.add(new_db_item)
@@ -139,6 +143,7 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
                     user_id=user_id,
                     day=day,
                     text=db_item.text,
+                    note_links=db_item.note_links,
                     index=new_index,
                 )
                 db.add(new_db_item)

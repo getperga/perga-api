@@ -17,6 +17,7 @@ from app.core.email import EmailError, SMTPEmailTransport
 from app.models import Notification, PlannerDayItem, User
 from app.schemas.notifications import PlannerDigestContext, PlannerDigestEmail, PlannerDigestItem
 from app.services.base_service import BaseService
+from app.services.planner_note_links import get_note_titles_by_id, replace_note_markers_with_titles
 
 
 logger = logging.getLogger(__name__)
@@ -138,7 +139,9 @@ class NotificationsService(BaseService[Notification]):
     @staticmethod
     def build_planner_digest(db: Session, user_id: int, day: dt.date) -> PlannerDigestContext:
         yesterday = day - dt.timedelta(days=1)
-        items = db.query(PlannerDayItem.day, PlannerDayItem.text, PlannerDayItem.state).filter(
+        digest_items = db.query(
+            PlannerDayItem.day, PlannerDayItem.text, PlannerDayItem.state, PlannerDayItem.note_links,
+        ).filter(
             PlannerDayItem.user_id == user_id,
             PlannerDayItem.is_deleted.is_(False),
             PlannerDayItem.text.is_not(None),
@@ -146,13 +149,16 @@ class NotificationsService(BaseService[Notification]):
             (PlannerDayItem.day == yesterday) | (PlannerDayItem.state == PlannerItemState.TODO),
         ).order_by(PlannerDayItem.day, PlannerDayItem.index, PlannerDayItem.id).all()
 
-        return PlannerDigestContext(
-            day=day,
-            today_items=[item.text for item in items if item.day == day],
-            yesterday_items=[
-                PlannerDigestItem(text=item.text, state=item.state) for item in items if item.day == yesterday
-            ],
-        )
+        linked_note_ids = {link['note_id'] for item in digest_items for link in item.note_links}
+        note_titles_by_id = get_note_titles_by_id(db, user_id, linked_note_ids)
+        digest_context = PlannerDigestContext(day=day, today_items=[])
+        for item in digest_items:
+            item_text = replace_note_markers_with_titles(item.text, item.note_links, note_titles_by_id)
+            if item.day == day:
+                digest_context.today_items.append(item_text)
+            else:
+                digest_context.yesterday_items.append(PlannerDigestItem(text=item_text, state=item.state))
+        return digest_context
 
     @classmethod
     def render_planner_digest(cls, context: dict[str, Any], web_base_url: str) -> PlannerDigestEmail:
