@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block header %}
-    <div style="margin-left:-7px;font-size:18px;font-weight:bold;line-height:36px">
+    <div style="margin:0 0 48px -7px;font-size:18px;font-weight:bold;line-height:36px">
       <img src="cid:{{ logo_content_id }}" alt="" width="36" height="36"
         style="width:36px;height:36px;vertical-align:middle;border-radius:6px">Perga
     </div>
 {% endblock %}
-{% macro task_list(tasks) %}
-    <ul style="list-style:none;padding:0;margin:16px 0">
+{% macro task_list(tasks, top_margin=16) %}
+    <ul style="list-style:none;padding:0;margin:{{ top_margin }}px 0 16px">
 {% for item in tasks %}
       <li style="margin-bottom:12px;white-space:pre-wrap"><img
         src="cid:{{ icon_ids[item.state] }}" alt="{{ item.label }}" title="{{ item.label }}" width="18" height="18"
@@ -16,22 +16,22 @@
 {% endmacro %}
 {% block content %}
 {% if not today_items %}
-    <p>No tasks planned for today.</p>
+    <p style="margin-top:24px">No tasks planned for today.</p>
 {% else %}
-{{ task_list(today_items) }}
+{{ task_list(today_items, top_margin=24) }}
 {% if remaining_count %}
     <p>{{ remaining_count }} more tasks in your planner.</p>
 {% endif %}
 {% endif %}
 {% if yesterday_items %}
-    <h2 style="font-size:20px">Yesterday review</h2>
+    <h2 style="margin-top:40px;font-size:20px">Yesterday review</h2>
 {{ task_list(yesterday_items) }}
 {% if yesterday_remaining_count %}
     <p>{{ yesterday_remaining_count }} more tasks in your planner.</p>
 {% endif %}
 {% endif %}
-    <p style="margin-top:32px"><a href="{{ planner_url }}" style="display:inline-block;padding:12px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:4px">Open planner</a></p>
+    <p style="margin-top:40px"><a href="{{ planner_url }}" style="display:inline-block;padding:12px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:4px">Open planner</a></p>
 {% endblock %}
 {% block footer %}
-    <p style="font-size:13px"><a href="{{ settings_url }}">Turn off daily emails in Settings</a></p>
+    <p style="margin:64px 0 0;font-size:13px"><a href="{{ settings_url }}">Turn off daily emails in Settings</a></p>
 {% endblock %}
