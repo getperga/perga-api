@@ -16,7 +16,7 @@ from app.models.notes import Note
 from app.schemas.notes import NoteCreateSchema, NoteUpdateSchema
 from app.schemas.notes_folders import NotesFolderCreateSchema
 from app.services.notes_service import NoteService
-from app.services.notes_attachments_service import FILE_EXTENSIONS, NotesAttachmentsService, attachment_url
+from app.services.notes_attachments_service import FILE_EXTENSIONS, NotesAttachmentsService
 from app.services.notes_folders_service import NotesFolderService
 
 
@@ -235,7 +235,7 @@ class NotesImportService:
             for element, attr in references:
                 attachment = uploaded[element[attr]]
                 element['data-attachment-id'] = str(attachment.id)
-                element[attr] = attachment_url(note.id, attachment.id)
+                element[attr] = NotesAttachmentsService.build_attachment_url(note.id, attachment.id)
             note = NoteService.update_note(db, note.id, user_id, NoteUpdateSchema(body=str(soup)))
         except Exception:
             db.rollback()

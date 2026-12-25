@@ -10,7 +10,7 @@ from app.core.index_utils import set_sequential_indexes
 from app.models.planner import PlannerAgendaItem
 from app.schemas.planner_agenda import PlannerAgendaItemCreateSchema, PlannerAgendaItemUpdateSchema
 from app.services.base_service import BaseService
-from app.services.planner_note_links import validate_new_note_links
+from app.services.planner_note_link_service import PlannerNoteLinkService
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ class PlannerAgendaItemService(BaseService[PlannerAgendaItem]):
 
     @classmethod
     def create_agenda_item(cls, db: Session, item: PlannerAgendaItemCreateSchema, user_id: int) -> PlannerAgendaItem:
-        validate_new_note_links(db, user_id, item.note_links)
+        PlannerNoteLinkService.validate_new_note_links(db, user_id, item.note_links)
         new_index = cls.get_new_agenda_item_index(db, item.agenda_id, user_id)
 
         db_item = PlannerAgendaItem(**item.model_dump(), index=new_index, user_id=user_id)
@@ -66,7 +66,9 @@ class PlannerAgendaItemService(BaseService[PlannerAgendaItem]):
         if not db_item:
             return None
 
-        validate_new_note_links(db, user_id, item.note_links, existing_note_links=db_item.note_links)
+        PlannerNoteLinkService.validate_new_note_links(
+            db, user_id, item.note_links, existing_note_links=db_item.note_links,
+        )
         update_data = item.model_dump(exclude_unset=True)
         for field, new_value in update_data.items():
             setattr(db_item, field, new_value)

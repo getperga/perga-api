@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 
 from app.models import User, UserPreferences
 from app.schemas.preferences import PreferencesUpdateSchema
+from app.services.planner_item_reminder_service import PlannerItemReminderService
 
 
 class PreferencesService:
@@ -29,6 +30,9 @@ class PreferencesService:
         timezone = changes.get('timezone', preferences.timezone)
         if is_digest_enabled and not timezone:
             raise ValueError('Choose a timezone before enabling the daily digest')
+
+        if timezone != preferences.timezone:
+            PlannerItemReminderService.reschedule_reminders(db, user, timezone)
 
         for field, new_value in changes.items():
             setattr(preferences, field, new_value)

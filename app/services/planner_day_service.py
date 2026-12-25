@@ -1,7 +1,7 @@
 import datetime as dt
 import logging
 from collections import defaultdict
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.const.planner import PlannerItemState
 from app.core.db_utils import atomic_transaction, TransactionRollback
@@ -9,9 +9,10 @@ from app.core.index_utils import set_sequential_indexes
 from app.models.planner import PlannerDayItem
 from app.schemas.planner_day import PlannerDayItemCreateSchema, PlannerDayItemUpdateSchema
 from app.services.base_service import BaseService
-from app.services.planner_note_links import validate_new_note_links
+from app.services.planner_item_reminder_service import PlannerItemReminderService
+from app.services.planner_note_link_service import PlannerNoteLinkService
 
-# Get logger for this module
+
 logger = logging.getLogger(__name__)
 
 
@@ -27,12 +28,23 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
     @classmethod
     def get_day_item(cls, db: Session, item_id: int, user_id: int) -> PlannerDayItem | None:
         query = cls.get_base_query(db, user_id=user_id).filter(PlannerDayItem.id == item_id)
-        return query.first()
+        return query.populate_existing().first()
 
     @classmethod
     def get_items_by_day(cls, db: Session, day: dt.date, user_id: int) -> list[PlannerDayItem]:
-        query = cls.get_base_query(db, user_id=user_id).filter(PlannerDayItem.day == day)
-        return query.order_by(PlannerDayItem.index).all()
+        return cls.get_items_by_days(db, [day], user_id)[day]
+
+    @classmethod
+    def get_items_by_days(
+        cls, db: Session, days: list[dt.date], user_id: int,
+    ) -> dict[dt.date, list[PlannerDayItem]]:
+        items = cls.get_base_query(db, user_id=user_id).filter(
+            PlannerDayItem.day.in_(days),
+        ).options(selectinload(PlannerDayItem.reminder)).order_by(PlannerDayItem.index).all()
+        items_by_day = {day: [] for day in days}
+        for item in items:
+            items_by_day[item.day].append(item)
+        return items_by_day
 
     @classmethod
     def get_items_by_range(
@@ -43,7 +55,7 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
         items = cls.get_base_query(db, user_id=user_id).filter(
             PlannerDayItem.day >= start_date,
             PlannerDayItem.day <= end_date
-        ).order_by(PlannerDayItem.day, PlannerDayItem.index).all()
+        ).options(selectinload(PlannerDayItem.reminder)).order_by(PlannerDayItem.day, PlannerDayItem.index).all()
 
         result = defaultdict(list)
         for item in items:
@@ -53,7 +65,7 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
 
     @classmethod
     def create_day_item(cls, db: Session, item: PlannerDayItemCreateSchema, user_id: int) -> PlannerDayItem:
-        validate_new_note_links(db, user_id, item.note_links)
+        PlannerNoteLinkService.validate_new_note_links(db, user_id, item.note_links)
         new_index = cls.get_new_item_index(db, item.day, user_id)
 
         db_item = PlannerDayItem(**item.model_dump(), index=new_index, user_id=user_id)
@@ -67,14 +79,22 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
     def update_day_item(
         cls, db: Session, item_id: int, item: PlannerDayItemUpdateSchema, user_id: int
     ) -> PlannerDayItem | None:
+        user = PlannerItemReminderService.lock_planner_item_owner(db, user_id)
         db_item = cls.get_day_item(db, item_id, user_id)
         if not db_item:
             return None
 
-        validate_new_note_links(db, user_id, item.note_links, existing_note_links=db_item.note_links)
+        previous_day = db_item.day
+        PlannerNoteLinkService.validate_new_note_links(
+            db, user_id, item.note_links, existing_note_links=db_item.note_links,
+        )
         update_data = item.model_dump(exclude_unset=True)
         for field, new_value in update_data.items():
-            setattr(db_item, field, new_value)
+            if field != 'reminder_time':
+                setattr(db_item, field, new_value)
+        PlannerItemReminderService.update_reminder(
+            db, user, db_item, previous_day=previous_day, changes=update_data,
+        )
         db.commit()
 
         db.refresh(db_item)
@@ -82,11 +102,13 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
 
     @classmethod
     def delete_day_item(cls, db: Session, item_id: int, user_id: int) -> bool:
+        user = PlannerItemReminderService.lock_planner_item_owner(db, user_id)
         db_item = cls.get_day_item(db, item_id, user_id)
         if not db_item:
             return False
 
         db_item.mark_as_deleted()
+        PlannerItemReminderService.update_reminder(db, user, db_item)
         db.commit()
 
         return True
@@ -130,6 +152,7 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
     @classmethod
     def snooze_day_item(cls, db: Session, item_id: int, day: dt.date, user_id: int) -> PlannerDayItem | None:
         """ Mark original item as snoozed and create new one on specified date """
+        user = PlannerItemReminderService.lock_planner_item_owner(db, user_id)
         db_item = cls.get_day_item(db, item_id, user_id)
         if not db_item:
             return None
@@ -147,6 +170,8 @@ class PlannerDayItemService(BaseService[PlannerDayItem]):
                     index=new_index,
                 )
                 db.add(new_db_item)
+                db.flush()
+                PlannerItemReminderService.update_reminder(db, user, db_item, snoozed_item=new_db_item)
         except TransactionRollback as e:
             logger.warning(f'snooze_day_item: {str(e)}')
             return None

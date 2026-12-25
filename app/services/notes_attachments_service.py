@@ -30,11 +30,11 @@ IMAGE_PREVIEW_ENCODING_METHOD = 1
 IMAGE_PREVIEW_CONTENT_TYPE = 'image/webp'
 
 
-def attachment_url(note_id: int, attachment_id: int) -> str:
-    return f'{settings.API_V1_STR}/notes/{note_id}/attachments/{attachment_id}/content/'
-
-
 class NotesAttachmentsService:
+    @staticmethod
+    def build_attachment_url(note_id: int, attachment_id: int) -> str:
+        return f'{settings.API_V1_STR}/notes/{note_id}/attachments/{attachment_id}/content/'
+
     @staticmethod
     def generate_preview_image(stream: BinaryIO) -> bytes | None:
         """ Creates a smaller WebP preview image from original """
@@ -100,13 +100,13 @@ class NotesAttachmentsService:
 
         return note
 
-    @staticmethod
-    def metadata(attachment: NotesAttachment) -> dict:
+    @classmethod
+    def metadata(cls, attachment: NotesAttachment) -> dict:
         fields = ('id', 'note_id', 'original_filename', 'content_type', 'attachment_type',
                   'size_bytes', 'width', 'height', 'created_dt')
         return {
             **{field: getattr(attachment, field) for field in fields},
-            'url': attachment_url(attachment.note_id, attachment.id),
+            'url': cls.build_attachment_url(attachment.note_id, attachment.id),
         }
 
     @staticmethod
@@ -269,7 +269,7 @@ class NotesAttachmentsService:
         by_id = {str(item.id): item for item in attachments}
 
         referenced = set()
-        links_by_url = {attachment_url(note.id, item.id): str(item.id) for item in attachments}
+        links_by_url = {cls.build_attachment_url(note.id, item.id): str(item.id) for item in attachments}
         for image in soup.find_all(['img', 'a']):
             url_attr = 'src' if image.name == 'img' else 'href'
             raw_id = image.get('data-attachment-id')
@@ -302,7 +302,7 @@ class NotesAttachmentsService:
                 raise HTTPException(422, 'Attachment type does not match its reference')
 
             image['data-attachment-id'] = normalized_id
-            image[url_attr] = attachment_url(note.id, attachment.id)
+            image[url_attr] = cls.build_attachment_url(note.id, attachment.id)
             referenced.add(normalized_id)
 
         for attachment in attachments:
@@ -364,7 +364,7 @@ class NotesAttachmentsService:
                 images = BeautifulSoup(note.body or '', 'html.parser').find_all(tag)
                 referenced = any(
                     image.get('data-attachment-id') == str(attachment.id) or
-                    image.get(url_attr) == attachment_url(note.id, attachment.id)
+                    image.get(url_attr) == cls.build_attachment_url(note.id, attachment.id)
                     for image in images
                 )
                 if referenced:

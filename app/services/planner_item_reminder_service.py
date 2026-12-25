@@ -59,6 +59,15 @@ class PlannerItemReminderService:
     def can_item_have_reminder(item: PlannerDayItem) -> bool:
         return not item.is_deleted and item.state == PlannerItemState.TODO
 
+    @staticmethod
+    def validate_reminder(user: User, can_item_have_reminder: bool) -> None:
+        if not can_item_have_reminder:
+            raise ReminderError("This item can't have reminder")
+        if not settings.IS_EMAIL_ENABLED or not settings.WEB_BASE_URL:
+            raise ReminderError('Email reminders are unavailable')
+        if not user.preferences.timezone:
+            raise ReminderError('Timezone is not set')
+
     @classmethod
     def update_reminder(
         cls, db: Session, user: User, item: PlannerDayItem, *, previous_day: dt.date | None = None,
@@ -68,7 +77,8 @@ class PlannerItemReminderService:
         has_reminder_time_field = 'reminder_time' in changes
         is_snoozed = snoozed_item is not None
         is_moved = previous_day is not None and previous_day != item.day
-        if not has_reminder_time_field and not is_snoozed and not is_moved and cls.can_item_have_reminder(item):
+        can_item_have_reminder = cls.can_item_have_reminder(item)
+        if not has_reminder_time_field and not is_snoozed and not is_moved and can_item_have_reminder:
             return
 
         reminder = cls._lock_reminders(db, user.id).filter(PlannerItemReminder.planner_item_id == item.id).first()
@@ -76,19 +86,14 @@ class PlannerItemReminderService:
         target_item = snoozed_item if is_snoozed else item
         local_time = changes.get('reminder_time')
         if local_time:
-            if not cls.can_item_have_reminder(item):
-                raise ReminderError("This item can't have reminder")
-            if not settings.IS_EMAIL_ENABLED or not settings.WEB_BASE_URL:
-                raise ReminderError('Email reminders are unavailable')
-            if not user.preferences.timezone:
-                raise ReminderError('Timezone is not set')
+            cls.validate_reminder(user, can_item_have_reminder)
             if (
                 notification and not is_snoozed and not is_moved and notification.status == NotificationStatus.PENDING
                 and notification.context['time'] == local_time
             ):
                 return
         elif not has_reminder_time_field and notification and notification.status == NotificationStatus.PENDING:
-            if is_snoozed or (is_moved and cls.can_item_have_reminder(item)):
+            if is_snoozed or (is_moved and can_item_have_reminder):
                 local_time = notification.context['time']
 
         # delete old reminder

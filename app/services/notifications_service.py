@@ -8,16 +8,16 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.const.notifications import (
-    PLANNER_DIGEST_SEND_TIME_LIMIT, NOTIFICATION_TEMPLATES_DIR, NotificationStatus, NotificationType,
-    PLANNER_DIGEST_ITEMS_LIMIT, NOTIFICATION_SEND_ATTEMPTS_LIMIT,
+    DEFAULT_ATTEMPTS_LIMIT, DEFAULT_NOTIFICATION_SEND_TIME_LIMIT, NOTIFICATION_TEMPLATES_DIR,
+    PLANNER_DIGEST_ITEMS_LIMIT, NotificationStatus, NotificationType,
 )
 from app.const.planner import PlannerItemState
 from app.core.config import settings
 from app.core.email import EmailError, SMTPEmailTransport
-from app.models import Notification, PlannerDayItem, User
+from app.models import Notification, PlannerDayItem, PlannerItemReminder, User
 from app.schemas.notifications import PlannerDigestContext, PlannerDigestEmail, PlannerDigestItem
 from app.services.base_service import BaseService
-from app.services.planner_note_links import get_note_titles_by_id, replace_note_markers_with_titles
+from app.services.planner_note_link_service import PlannerNoteLinkService
 
 
 logger = logging.getLogger(__name__)
@@ -45,6 +45,16 @@ class NotificationsService(BaseService[Notification]):
 
     @classmethod
     def create_notification(
+        cls, db: Session, user: User, notification_type: NotificationType | str,
+        context: dict[str, Any], send_dt: dt.datetime,
+    ) -> Notification:
+        notification = cls.add_notification(db, user, notification_type, context, send_dt)
+        db.commit()
+        db.refresh(notification)
+        return notification
+
+    @classmethod
+    def add_notification(
         cls,
         db: Session,
         user: User,
@@ -61,13 +71,14 @@ class NotificationsService(BaseService[Notification]):
             send_dt=send_dt,
         )
         db.add(notification)
-        db.commit()
-
-        db.refresh(notification)
         return notification
 
     @classmethod
-    def send_notification(cls, db: Session, notification_id: int) -> None:
+    def send_notification(
+        cls, db: Session, notification_id: int, *,
+        attempts_limit: int = DEFAULT_ATTEMPTS_LIMIT,
+        send_time_limit: dt.timedelta = DEFAULT_NOTIFICATION_SEND_TIME_LIMIT,
+    ) -> None:
         notification = db.query(cls.model).filter(
             cls.model.id == notification_id,
             cls.model.is_deleted.is_(False),
@@ -81,29 +92,38 @@ class NotificationsService(BaseService[Notification]):
         now = dt.datetime.now(dt.timezone.utc)
         if notification.send_dt > now:
             return
-        if now - notification.send_dt > PLANNER_DIGEST_SEND_TIME_LIMIT:
+        if now - notification.send_dt > send_time_limit:
             cls.complete(db, notification, NotificationStatus.FAILED)
             return
-        if notification.attempts >= NOTIFICATION_SEND_ATTEMPTS_LIMIT:
+        if notification.attempts >= attempts_limit:
             cls.complete(db, notification, NotificationStatus.FAILED)
             return
         if not settings.IS_EMAIL_ENABLED or not settings.WEB_BASE_URL:
             cls.complete(db, notification, NotificationStatus.FAILED)
             return
 
+        user = notification.user
+        if not user or not user.is_active or user.is_deleted or not user.preferences:
+            cls.complete(db, notification, NotificationStatus.FAILED)
+            return
+
         try:
-            message = cls.render_planner_digest(notification.context, str(settings.WEB_BASE_URL))
-        except ValidationError:
+            if notification.notification_type == NotificationType.PLANNER_ITEM_REMINDER:
+                message = cls.render_planner_item_reminder(db, notification, user)
+            elif (notification.notification_type == NotificationType.PLANNER_DIGEST
+                  and user.preferences.is_planner_digest_enabled):
+                message = cls.render_planner_digest(notification.context, str(settings.WEB_BASE_URL))
+            else:
+                message = None
+        except (ValidationError, KeyError, ValueError):
+            message = None
+
+        if message is None:
             cls.complete(db, notification, NotificationStatus.FAILED)
             return
 
         now = dt.datetime.now(dt.timezone.utc)
-        if now - notification.send_dt > PLANNER_DIGEST_SEND_TIME_LIMIT:
-            cls.complete(db, notification, NotificationStatus.FAILED)
-            return
-
-        user = notification.user
-        if not user.preferences.is_planner_digest_enabled:
+        if now - notification.send_dt > send_time_limit:
             cls.complete(db, notification, NotificationStatus.FAILED)
             return
 
@@ -118,7 +138,7 @@ class NotificationsService(BaseService[Notification]):
         except EmailError:
             status = (
                 NotificationStatus.FAILED
-                if notification.attempts >= NOTIFICATION_SEND_ATTEMPTS_LIMIT
+                if notification.attempts >= attempts_limit
                 else NotificationStatus.PENDING
             )
             cls.complete(db, notification, status)
@@ -152,10 +172,12 @@ class NotificationsService(BaseService[Notification]):
         ).order_by(PlannerDayItem.day, PlannerDayItem.index, PlannerDayItem.id).all()
 
         linked_note_ids = {link['note_id'] for item in digest_items for link in item.note_links}
-        note_titles_by_id = get_note_titles_by_id(db, user_id, linked_note_ids)
+        note_titles_by_id = PlannerNoteLinkService.get_note_titles_by_id(db, user_id, linked_note_ids)
         digest_context = PlannerDigestContext(day=day, today_items=[])
         for item in digest_items:
-            item_text = replace_note_markers_with_titles(item.text, item.note_links, note_titles_by_id)
+            item_text = PlannerNoteLinkService.replace_note_markers_with_titles(
+                item.text, item.note_links, note_titles_by_id,
+            )
             if item.day == day:
                 digest_context.today_items.append(item_text)
             else:
@@ -196,4 +218,38 @@ class NotificationsService(BaseService[Notification]):
             text=cls._templates.get_template('planner_digest/planner_digest.txt').render(**template_context).strip(),
             html=cls._templates.get_template('planner_digest/planner_digest.html').render(**template_context).strip(),
             inline_pngs=inline_pngs,
+        )
+
+    @classmethod
+    def render_planner_item_reminder(
+        cls, db: Session, notification: Notification, user: User,
+    ) -> PlannerDigestEmail | None:
+        context = notification.context
+        if user.preferences.timezone != context['timezone']:
+            return None
+
+        item = db.query(PlannerDayItem).join(PlannerItemReminder).filter(
+            PlannerItemReminder.notification_id == notification.id,
+            PlannerDayItem.user_id == user.id,
+            PlannerDayItem.is_deleted.is_(False),
+            PlannerDayItem.state == PlannerItemState.TODO,
+        ).populate_existing().first()
+        if not item or not item.text or item.day.isoformat() != context['day']:
+            return None
+
+        linked_note_ids = {link['note_id'] for link in item.note_links}
+        note_titles_by_id = PlannerNoteLinkService.get_note_titles_by_id(db, user.id, linked_note_ids)
+        values = {
+            **context,
+            'item_text': PlannerNoteLinkService.replace_note_markers_with_titles(
+                item.text, item.note_links, note_titles_by_id,
+            ),
+            'planner_url': f"{str(settings.WEB_BASE_URL).rstrip('/')}/planner/",
+        }
+
+        return PlannerDigestEmail(
+            subject=f"Perga reminder for {context['time']}",
+            text=cls._templates.get_template('planner_item_reminder.txt').render(**values).strip(),
+            html=cls._templates.get_template('planner_item_reminder.html').render(**values).strip(),
+            inline_pngs={},
         )
