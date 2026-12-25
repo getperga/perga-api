@@ -1,6 +1,6 @@
 import datetime as dt
 
-from app.const.notifications import PLANNER_DIGEST_SEND_TIME_LIMIT, NotificationStatus, NotificationType
+from app.const.notifications import DEFAULT_NOTIFICATION_SEND_TIME_LIMIT, NotificationStatus, NotificationType
 from app.core.database import SessionLocal
 from app.models import Notification
 from app.services.notifications_service import NotificationsService
@@ -21,7 +21,7 @@ def send_notification_task(notification_id: int) -> None:
         now = dt.datetime.now(dt.timezone.utc)
         if notification.send_dt > now:
             return
-        if now - notification.send_dt > PLANNER_DIGEST_SEND_TIME_LIMIT:
+        if now - notification.send_dt > DEFAULT_NOTIFICATION_SEND_TIME_LIMIT:
             NotificationsService.complete(db, notification, NotificationStatus.FAILED)
             return
 

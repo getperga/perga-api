@@ -1,4 +1,4 @@
-from datetime import timedelta
+import datetime as dt
 
 from celery import Celery
 from celery.signals import worker_process_init
@@ -44,11 +44,11 @@ celery_app.conf.update(
     beat_schedule={
         'app.tasks.starters.send_notifications_starter': {
             'task': 'app.tasks.starters.send_notifications_starter',
-            'schedule': timedelta(minutes=1),
+            'schedule': dt.timedelta(minutes=1),
         },
         'app.tasks.starters.create_planner_digest_notifications': {
             'task': 'app.tasks.starters.create_planner_digest_notifications',
-            'schedule': timedelta(hours=6),
+            'schedule': dt.timedelta(hours=6),
         },
     },
 )
