@@ -2,7 +2,6 @@ import datetime as dt
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.const.notifications import NotificationStatus
 from app.const.planner import PlannerItemState
 from app.schemas.planner_item import PlannerItemContent, PlannerItemUpdate
 
@@ -29,9 +28,6 @@ class PlannerDayItemSchema(PlannerItemContent):
     state: PlannerItemState
 
     reminder_time: str | None = None
-    reminder_status: NotificationStatus | None = None
-    reminder_error: str | None = None
-    reminder_send_dt: dt.datetime | None = None
 
 
 class ReorderDayItemsSchema(BaseModel):

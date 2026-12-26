@@ -13,7 +13,6 @@ def send_notification_task(notification_id: int) -> None:
         notification = db.query(Notification).filter(
             Notification.id == notification_id,
             Notification.is_deleted.is_(False),
-            Notification.is_sent.is_(False),
             Notification.status == NotificationStatus.PENDING,
         ).with_for_update(skip_locked=True).first()
         if notification is None:

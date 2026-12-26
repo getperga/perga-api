@@ -44,16 +44,30 @@ class PlannerItemReminderService:
             Notification.is_deleted.is_(False),
         ).options(contains_eager(PlannerItemReminder.notification)).populate_existing().with_for_update()
 
+    @staticmethod
+    def _reschedule_pending_notification(notification: Notification, send_dt: dt.datetime) -> None:
+        notification.send_dt = send_dt
+        notification.attempts = 0
+        notification.last_attempt_dt = None
+
     @classmethod
     def _schedule_reminder(
-        cls, db: Session, user: User, item: PlannerDayItem, local_time: str, timezone: str,
+        cls, db: Session, user: User, item: PlannerDayItem, local_time: str, reminder: PlannerItemReminder | None,
     ) -> None:
-        send_dt = cls.get_reminder_send_dt(item.day, local_time, timezone)
-        notification = NotificationsService.add_notification(
-            db, user, NotificationType.PLANNER_ITEM_REMINDER,
-            {'day': item.day.isoformat(), 'time': local_time, 'timezone': timezone}, send_dt,
+        send_dt = cls.get_reminder_send_dt(item.day, local_time, user.preferences.timezone)
+        if reminder is None:
+            reminder = PlannerItemReminder()
+            db.add(reminder)
+
+        reminder.planner_item = item
+        reminder.local_time = local_time
+        if reminder.notification and reminder.notification.status == NotificationStatus.PENDING:
+            cls._reschedule_pending_notification(reminder.notification, send_dt)
+            return
+
+        reminder.notification = NotificationsService.add_notification(
+            db, user, NotificationType.PLANNER_ITEM_REMINDER, context={}, send_dt=send_dt,
         )
-        db.add(PlannerItemReminder(planner_item=item, notification=notification))
 
     @staticmethod
     def can_item_have_reminder(item: PlannerDayItem) -> bool:
@@ -89,27 +103,24 @@ class PlannerItemReminderService:
             cls.validate_reminder(user, can_item_have_reminder)
             if (
                 notification and not is_snoozed and not is_moved and notification.status == NotificationStatus.PENDING
-                and notification.context['time'] == local_time
+                and reminder.local_time == local_time
             ):
                 return
         elif not has_reminder_time_field and notification and notification.status == NotificationStatus.PENDING:
             if is_snoozed or (is_moved and can_item_have_reminder):
-                local_time = notification.context['time']
+                local_time = reminder.local_time
 
-        # delete old reminder
+        if local_time:
+            try:
+                cls._schedule_reminder(db, user, target_item, local_time, reminder)
+                return
+            except ReminderError:
+                if has_reminder_time_field:
+                    raise
+
         if reminder:
             notification.mark_as_deleted()
             db.delete(reminder)
-            db.flush()
-
-        if not local_time:
-            return
-
-        try:
-            cls._schedule_reminder(db, user, target_item, local_time, user.preferences.timezone)
-        except ReminderError:
-            if has_reminder_time_field:
-                raise
 
     @classmethod
     def reschedule_reminders(cls, db: Session, user: User, timezone: str | None) -> None:
@@ -128,16 +139,9 @@ class PlannerItemReminderService:
             notification = reminder.notification
 
             try:
-                send_dt = cls.get_reminder_send_dt(item.day, notification.context['time'], timezone)
+                send_dt = cls.get_reminder_send_dt(item.day, reminder.local_time, timezone)
             except ReminderError:
                 notification.status = NotificationStatus.FAILED
-                notification.context = {**notification.context, 'timezone': timezone, 'error': 'invalid_local_time'}
                 continue
 
-            # delete old notification
-            notification.mark_as_deleted()
-
-            reminder.notification = NotificationsService.add_notification(
-                db, user, NotificationType.PLANNER_ITEM_REMINDER,
-                {**notification.context, 'timezone': timezone}, send_dt,
-            )
+            cls._reschedule_pending_notification(notification, send_dt)

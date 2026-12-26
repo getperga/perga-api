@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, JSON, String, false, text
+from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, JSON, String, text
 from sqlalchemy.orm import relationship
 
 from app.const.notifications import NotificationStatus
@@ -18,7 +18,6 @@ class Notification(BaseModel):
     context = Column(JSON, nullable=False)
 
     send_dt = Column(DateTime(timezone=True), nullable=False)
-    is_sent = Column(Boolean, nullable=False, default=False, server_default=false())
     status = Column(String(16), nullable=False, default=NotificationStatus.PENDING, server_default='pending')
     attempts = Column(Integer, nullable=False, default=0, server_default='0')
     last_attempt_dt = Column(DateTime(timezone=True), nullable=True)
@@ -29,6 +28,6 @@ class Notification(BaseModel):
         CheckConstraint("status IN ('pending', 'sent', 'failed')", name='ck_notifications_status'),
         Index(
             'ix_notifications_pending_send_dt', 'send_dt',
-            postgresql_where=text("status = 'pending' AND is_sent = false AND is_deleted = false"),
+            postgresql_where=text("status = 'pending' AND is_deleted = false"),
         ),
     )

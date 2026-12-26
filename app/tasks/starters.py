@@ -20,7 +20,6 @@ def send_notifications_starter() -> None:
         now = dt.datetime.now(dt.timezone.utc)
         earliest_send_dt = now - DEFAULT_NOTIFICATION_SEND_TIME_LIMIT
         pending_notifications = db.query(Notification).filter(
-            Notification.is_sent.is_(False),
             Notification.is_deleted.is_(False),
             Notification.status == NotificationStatus.PENDING,
         )

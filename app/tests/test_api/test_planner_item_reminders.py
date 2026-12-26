@@ -177,7 +177,7 @@ def test_send_once_without_digest(test_db, due, test_user):
     mail = send.call_args.kwargs
     assert due.context == {}
     assert mail['recipient'] == test_user.email
-    assert mail['subject'] == 'Perga reminder for 18:15'
+    assert mail['subject'] == 'Reminder for 18:15'
     assert '<New title>' in mail['text'] and '&lt;New title&gt;' in mail['html']
     assert '18:15' in mail['text'] and DAY in mail['text'] and '/planner/' in mail['text']
     assert due.status == 'sent'

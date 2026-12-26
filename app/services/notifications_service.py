@@ -15,7 +15,7 @@ from app.const.planner import PlannerItemState
 from app.core.config import settings
 from app.core.email import EmailError, SMTPEmailTransport
 from app.models import Notification, PlannerDayItem, PlannerItemReminder, User
-from app.schemas.notifications import PlannerDigestContext, PlannerDigestEmail, PlannerDigestItem
+from app.schemas.notifications import NotificationEmail, PlannerDigestContext, PlannerDigestItem
 from app.services.base_service import BaseService
 from app.services.planner_note_link_service import PlannerNoteLinkService
 
@@ -86,7 +86,7 @@ class NotificationsService(BaseService[Notification]):
         if notification is None:
             return
 
-        if notification.is_sent or notification.status != NotificationStatus.PENDING:
+        if notification.status != NotificationStatus.PENDING:
             return
 
         now = dt.datetime.now(dt.timezone.utc)
@@ -149,7 +149,6 @@ class NotificationsService(BaseService[Notification]):
     @classmethod
     def complete(cls, db: Session, notification: Notification, status: NotificationStatus) -> None:
         notification.status = status
-        notification.is_sent = status == NotificationStatus.SENT
         db.commit()
 
         delay_seconds = (dt.datetime.now(dt.timezone.utc) - notification.send_dt).total_seconds()
@@ -185,7 +184,7 @@ class NotificationsService(BaseService[Notification]):
         return digest_context
 
     @classmethod
-    def render_planner_digest(cls, context: dict[str, Any], web_base_url: str) -> PlannerDigestEmail:
+    def render_planner_digest(cls, context: dict[str, Any], web_base_url: str) -> NotificationEmail:
         snapshot = PlannerDigestContext.model_validate(context)
         today_items = [
             PlannerDigestItem(text=text, state=PlannerItemState.TODO)
@@ -213,7 +212,7 @@ class NotificationsService(BaseService[Notification]):
             'settings_url': f"{web_base_url.rstrip('/')}/settings/planner/",
         }
 
-        return PlannerDigestEmail(
+        return NotificationEmail(
             subject=subject,
             text=cls._templates.get_template('planner_digest/planner_digest.txt').render(**template_context).strip(),
             html=cls._templates.get_template('planner_digest/planner_digest.html').render(**template_context).strip(),
@@ -223,32 +222,38 @@ class NotificationsService(BaseService[Notification]):
     @classmethod
     def render_planner_item_reminder(
         cls, db: Session, notification: Notification, user: User,
-    ) -> PlannerDigestEmail | None:
-        context = notification.context
-        if user.preferences.timezone != context['timezone']:
+    ) -> NotificationEmail | None:
+        timezone = user.preferences.timezone
+        if not timezone:
             return None
 
-        item = db.query(PlannerDayItem).join(PlannerItemReminder).filter(
+        result = db.query(PlannerDayItem, PlannerItemReminder.local_time).join(PlannerItemReminder).filter(
             PlannerItemReminder.notification_id == notification.id,
             PlannerDayItem.user_id == user.id,
             PlannerDayItem.is_deleted.is_(False),
             PlannerDayItem.state == PlannerItemState.TODO,
         ).populate_existing().first()
-        if not item or not item.text or item.day.isoformat() != context['day']:
+        if not result:
+            return None
+
+        item, local_time = result
+        if not item.text:
             return None
 
         linked_note_ids = {link['note_id'] for link in item.note_links}
         note_titles_by_id = PlannerNoteLinkService.get_note_titles_by_id(db, user.id, linked_note_ids)
         values = {
-            **context,
+            'day': item.day.isoformat(),
+            'time': local_time,
+            'timezone': timezone,
             'item_text': PlannerNoteLinkService.replace_note_markers_with_titles(
                 item.text, item.note_links, note_titles_by_id,
             ),
             'planner_url': f"{str(settings.WEB_BASE_URL).rstrip('/')}/planner/",
         }
 
-        return PlannerDigestEmail(
-            subject=f"Perga reminder for {context['time']}",
+        return NotificationEmail(
+            subject=f'Reminder for {local_time}',
             text=cls._templates.get_template('planner_item_reminder.txt').render(**values).strip(),
             html=cls._templates.get_template('planner_item_reminder.html').render(**values).strip(),
             inline_pngs={},

@@ -1,5 +1,3 @@
-import datetime as dt
-
 from sqlalchemy import JSON, Column, String, Integer, Date, ForeignKey, Index, UniqueConstraint, text as sql_text
 from sqlalchemy.orm import relationship
 
@@ -69,7 +67,7 @@ class PlannerDayItem(BasePlannerItem):
         return f"<PlannerDayItem(id={self.id}, day={self.day}, state={self.state})>"
 
     @property
-    def reminder_notification(self):
+    def reminder_time(self) -> str | None:
         if not self.reminder:
             return None
 
@@ -77,27 +75,7 @@ class PlannerDayItem(BasePlannerItem):
         if notification.is_deleted or notification.user_id != self.user_id:
             return None
 
-        return notification
-
-    @property
-    def reminder_time(self):
-        return self.reminder_notification.context['time'] if self.reminder_notification else None
-
-    @property
-    def reminder_status(self):
-        return self.reminder_notification.status if self.reminder_notification else None
-
-    @property
-    def reminder_error(self):
-        if self.reminder_status != 'failed':
-            return None
-        return self.reminder_notification.context.get('error', 'delivery_failed')
-
-    @property
-    def reminder_send_dt(self):
-        if not self.reminder_notification or self.reminder_error == 'invalid_local_time':
-            return None
-        return self.reminder_notification.send_dt.astimezone(dt.timezone.utc)
+        return self.reminder.local_time
 
 
 class PlannerAgendaItem(BasePlannerItem):
@@ -125,6 +103,7 @@ class PlannerItemReminder(Base):
 
     planner_item_id = Column(Integer, ForeignKey('planner_day_items.id', ondelete='CASCADE'), primary_key=True)
     notification_id = Column(Integer, ForeignKey('notifications.id', ondelete='CASCADE'), nullable=False, unique=True)
+    local_time = Column(String(5), nullable=False)
 
     planner_item = relationship('PlannerDayItem')
     notification = relationship('Notification', lazy='joined', innerjoin=True)

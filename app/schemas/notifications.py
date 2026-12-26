@@ -24,7 +24,7 @@ class PlannerDigestContext(BaseModel):
 
 
 @dataclass(frozen=True)
-class PlannerDigestEmail:
+class NotificationEmail:
     subject: str
     text: str
     html: str
