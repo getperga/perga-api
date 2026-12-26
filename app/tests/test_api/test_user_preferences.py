@@ -98,7 +98,7 @@ def test_signup_creates_default_preferences(client, test_db):
 def test_direct_user_insert_creates_preferences(test_db):
     user_id = test_db.execute(text('''
         INSERT INTO users (username, email, is_active, is_deleted)
-        VALUES ('cloud-user', 'cloud@example.com', TRUE, FALSE) RETURNING id
+        VALUES ('user', 'user@example.com', TRUE, FALSE) RETURNING id
     ''')).scalar_one()
     preferences = test_db.get(UserPreferences, user_id)
     assert preferences is not None

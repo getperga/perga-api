@@ -106,9 +106,11 @@ def test_digest_uses_configured_reply_to_without_changing_delivery(monkeypatch, 
     monkeypatch.setattr(settings, 'EMAIL_REPLY_TO', reply_to)
     monkeypatch.setattr(settings, 'SMTP_USERNAME', None)
     notification = Mock(
-        id=1, is_sent=False, status=NotificationStatus.PENDING, attempts=0,
+        notification_type="planner_digest",
+        id=1, status=NotificationStatus.PENDING, attempts=0,
         send_dt=dt.datetime.now(dt.timezone.utc), context={'day': DAY.isoformat(), 'today_items': []},
     )
+    notification.user.is_deleted = False
     notification.user.email = 'reader@example.test'
     notification.user.preferences.is_planner_digest_enabled = True
     db = Mock(spec=Session)
