@@ -1,4 +1,5 @@
-from datetime import date
+import datetime as dt
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -7,16 +8,17 @@ from app.schemas.planner_day import (
     PlannerDayItemSchema, PlannerDayItemCreateSchema, PlannerDayItemUpdateSchema,
     ReorderDayItemsSchema, CopyDayItemSchema, SnoozeDayItemSchema,
 )
-from app.services.planner_day_service import PlannerDayItemService
-from app.services.auth_service import AuthService
 from app.schemas.user import UserSchema
+from app.services.auth_service import AuthService
+from app.services.planner_day_service import PlannerDayItemService
+from app.services.planner_item_reminder_service import ReminderError
 
 router = APIRouter()
 
 
 @router.get("/items/", response_model=dict[str, list[PlannerDayItemSchema]])
 def get_items_by_days(
-    days: list[date] = Query(..., description="List of dates in ISO format (YYYY-MM-DD)"),
+    days: list[dt.date] = Query(..., description="List of dates in ISO format (YYYY-MM-DD)"),
     db: Session = Depends(get_db),
     current_user: UserSchema = Depends(AuthService.get_current_user)
 ):
@@ -25,16 +27,13 @@ def get_items_by_days(
     Example request: /items/?days=2023-01-01&days=2023-01-02
     Result: {'2023-01-01': [...], '2023-01-02': [...]}
     """
-    result = {}
-    for day in days:
-        items = PlannerDayItemService.get_items_by_day(db, day, current_user.id)
-        result[day.isoformat()] = items
-    return result
+    items_by_day = PlannerDayItemService.get_items_by_days(db, days, current_user.id)
+    return {day.isoformat(): items for day, items in items_by_day.items()}
 
 
-@router.get("/items/range/", response_model=dict[date, list[PlannerDayItemSchema]])
+@router.get("/items/range/", response_model=dict[dt.date, list[PlannerDayItemSchema]])
 def get_items_by_range(
-    start_date: date = Query(..., description="Base date in ISO format (YYYY-MM-DD)"),
+    start_date: dt.date = Query(..., description="Base date in ISO format (YYYY-MM-DD)"),
     days_count: int = Query(1, description="Number of days to fetch starting from start_date"),
     db: Session = Depends(get_db),
     current_user: UserSchema = Depends(AuthService.get_current_user)
@@ -63,12 +62,15 @@ def update_day_item(
     db: Session = Depends(get_db),
     current_user: UserSchema = Depends(AuthService.get_current_user)
 ):
-    # Validate that the item exists and belongs to the current user
-    db_item = PlannerDayItemService.get_day_item(db, item_id=item_id, user_id=current_user.id)
+    try:
+        db_item = PlannerDayItemService.update_day_item(db, item_id=item_id, item=item, user_id=current_user.id)
+    except ReminderError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     if not db_item:
         raise HTTPException(status_code=404, detail="Item not found")
 
-    db_item = PlannerDayItemService.update_day_item(db, item_id=item_id, item=item, user_id=current_user.id)
     return db_item
 
 

@@ -1,4 +1,5 @@
-from datetime import date
+import datetime as dt
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ def get_agendas(
     agenda_types: list[PlannerAgendaType] = Query(
         ..., description="Agenda types to include: monthly, custom, archived"
     ),
-    selected_day: date | None = Query(
+    selected_day: dt.date | None = Query(
         None, description="Reference day to resolve monthly agenda (defaults to today)"
     ),
     with_counts: bool | None = Query(False, description="Include agenda items counts"),

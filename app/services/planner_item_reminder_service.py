@@ -121,7 +121,7 @@ class PlannerItemReminderService:
             return
 
         if not timezone:
-            raise ValueError('Remove pending task reminders before clearing your timezone')
+            raise ValueError('Remove pending planner item reminders before clearing your timezone')
 
         for reminder in reminders:
             item = reminder.planner_item
