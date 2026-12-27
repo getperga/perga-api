@@ -28,6 +28,7 @@ class PlannerDayItemSchema(PlannerItemContent):
     state: PlannerItemState
 
     reminder_time: str | None = None
+    is_reminder_sent: bool = False
 
 
 class ReorderDayItemsSchema(BaseModel):

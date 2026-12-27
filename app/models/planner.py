@@ -1,6 +1,7 @@
 from sqlalchemy import JSON, Column, String, Integer, Date, ForeignKey, Index, UniqueConstraint, text as sql_text
 from sqlalchemy.orm import relationship
 
+from app.const.notifications import NotificationStatus
 from app.const.planner import PLANNER_ITEM_TEXT_LIMIT, PlannerAgendaType, PlannerItemState
 from app.core.database import Base
 from app.models.base import BaseModel
@@ -76,6 +77,10 @@ class PlannerDayItem(BasePlannerItem):
             return None
 
         return self.reminder.local_time
+
+    @property
+    def is_reminder_sent(self) -> bool:
+        return self.reminder_time is not None and self.reminder.notification.status == NotificationStatus.SENT
 
 
 class PlannerAgendaItem(BasePlannerItem):

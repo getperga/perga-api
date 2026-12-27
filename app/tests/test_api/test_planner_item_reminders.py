@@ -29,6 +29,7 @@ def planner_item_url(client, test_db, auth_headers, test_user, monkeypatch):
     client.headers.update(auth_headers)
     response = client.post(ITEMS, json={'day': DAY, 'text': 'Dinner at 19:00'}).json()
     assert response['reminder_time'] is None
+    assert response['is_reminder_sent'] is False
     return f"{ITEMS}{response['id']}/"
 
 
@@ -152,8 +153,13 @@ def test_replace_finished_notification(client, planner_item_url, test_db, due, s
     original_send_dt = due.send_dt
     test_db.commit()
 
+    items = client.get(ITEMS + 'range/', params={'start_date': DAY, 'days_count': 1}).json()
+    assert items[DAY][0]['is_reminder_sent'] == (status == 'sent')
+    assert items[DAY][0]['reminder_time'] == '18:15'
+
     response = client.put(planner_item_url, json={'reminder_time': '19:30'})
     assert response.json()['reminder_time'] == '19:30'
+    assert response.json()['is_reminder_sent'] is False
     assert test_db.query(Notification).count() == 2
     notification = test_db.query(PlannerItemReminder).one().notification
     assert notification.id != due.id
