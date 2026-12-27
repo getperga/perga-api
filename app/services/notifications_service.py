@@ -30,7 +30,7 @@ STATUS_SYMBOLS = {
 }
 PLANNER_DIGEST_DIR = NOTIFICATION_TEMPLATES_DIR / 'planner_digest'
 STATUS_ICONS_DIR = PLANNER_DIGEST_DIR / 'icons'
-PERGA_LOGO_PATH = PLANNER_DIGEST_DIR / 'perga.png'
+PERGA_LOGO_PATH = NOTIFICATION_TEMPLATES_DIR / 'perga.png'
 
 
 class NotificationsService(BaseService[Notification]):
@@ -112,7 +112,7 @@ class NotificationsService(BaseService[Notification]):
                 message = cls.render_planner_item_reminder(db, notification, user)
             elif (notification.notification_type == NotificationType.PLANNER_DIGEST
                   and user.preferences.is_planner_digest_enabled):
-                message = cls.render_planner_digest(notification.context, str(settings.WEB_BASE_URL))
+                message = cls.render_planner_digest(notification.context)
             else:
                 message = None
         except (ValidationError, KeyError, ValueError):
@@ -183,8 +183,33 @@ class NotificationsService(BaseService[Notification]):
                 digest_context.yesterday_items.append(PlannerDigestItem(text=item_text, state=item.state))
         return digest_context
 
+    @staticmethod
+    def _format_email_date(day: dt.date) -> str:
+        return f'{day:%A, %B} {day.day}'
+
     @classmethod
-    def render_planner_digest(cls, context: dict[str, Any], web_base_url: str) -> NotificationEmail:
+    def _render_email(
+        cls, *, template_name: str, subject: str,
+        template_context: dict[str, Any], inline_pngs: dict[str, bytes] | None = None,
+    ) -> NotificationEmail:
+        web_base_url = str(settings.WEB_BASE_URL).rstrip('/')
+        logo_content_id = make_msgid()[1:-1]
+        context = {
+            **template_context,
+            'subject': subject,
+            'logo_content_id': logo_content_id,
+            'planner_url': f'{web_base_url}/planner/',
+            'settings_url': f'{web_base_url}/settings/planner/',
+        }
+        return NotificationEmail(
+            subject=subject,
+            text=cls._templates.get_template(f'{template_name}.txt').render(**context).strip(),
+            html=cls._templates.get_template(f'{template_name}.html').render(**context).strip(),
+            inline_pngs={logo_content_id: PERGA_LOGO_PATH.read_bytes(), **(inline_pngs or {})},
+        )
+
+    @classmethod
+    def render_planner_digest(cls, context: dict[str, Any]) -> NotificationEmail:
         snapshot = PlannerDigestContext.model_validate(context)
         today_items = [
             PlannerDigestItem(text=text, state=PlannerItemState.TODO)
@@ -193,29 +218,23 @@ class NotificationsService(BaseService[Notification]):
         yesterday_items = snapshot.yesterday_items[:PLANNER_DIGEST_ITEMS_LIMIT]
         states = {item.state for item in today_items + yesterday_items}
         icon_ids = {state: make_msgid()[1:-1] for state in states}
-        logo_content_id = make_msgid()[1:-1]
-        inline_pngs = {logo_content_id: PERGA_LOGO_PATH.read_bytes()}
-        for state, content_id in icon_ids.items():
-            inline_pngs[content_id] = (STATUS_ICONS_DIR / f'{state.value}.png').read_bytes()
-
-        subject = f'Your plan for {snapshot.day:%A, %Y-%m-%d}'
+        inline_pngs = {
+            content_id: (STATUS_ICONS_DIR / f'{state.value}.png').read_bytes()
+            for state, content_id in icon_ids.items()
+        }
         template_context = {
-            'subject': subject,
-            'logo_content_id': logo_content_id,
             'today_items': today_items,
             'remaining_count': len(snapshot.today_items) - len(today_items),
             'yesterday_items': yesterday_items,
             'icon_ids': icon_ids,
             'status_symbols': STATUS_SYMBOLS,
             'yesterday_remaining_count': len(snapshot.yesterday_items) - len(yesterday_items),
-            'planner_url': f"{web_base_url.rstrip('/')}/planner/",
-            'settings_url': f"{web_base_url.rstrip('/')}/settings/planner/",
         }
 
-        return NotificationEmail(
-            subject=subject,
-            text=cls._templates.get_template('planner_digest/planner_digest.txt').render(**template_context).strip(),
-            html=cls._templates.get_template('planner_digest/planner_digest.html').render(**template_context).strip(),
+        return cls._render_email(
+            template_name='planner_digest/planner_digest',
+            subject=f'Your plan for {cls._format_email_date(snapshot.day)}',
+            template_context=template_context,
             inline_pngs=inline_pngs,
         )
 
@@ -242,19 +261,17 @@ class NotificationsService(BaseService[Notification]):
 
         linked_note_ids = {link['note_id'] for link in item.note_links}
         note_titles_by_id = PlannerNoteLinkService.get_note_titles_by_id(db, user.id, linked_note_ids)
-        values = {
-            'day': item.day.isoformat(),
+        template_context = {
+            'day': cls._format_email_date(item.day),
             'time': local_time,
             'timezone': timezone,
             'item_text': PlannerNoteLinkService.replace_note_markers_with_titles(
                 item.text, item.note_links, note_titles_by_id,
             ),
-            'planner_url': f"{str(settings.WEB_BASE_URL).rstrip('/')}/planner/",
         }
 
-        return NotificationEmail(
+        return cls._render_email(
+            template_name='planner_item_reminder/planner_item_reminder',
             subject=f'Reminder for {local_time}',
-            text=cls._templates.get_template('planner_item_reminder.txt').render(**values).strip(),
-            html=cls._templates.get_template('planner_item_reminder.html').render(**values).strip(),
-            inline_pngs={},
+            template_context=template_context,
         )

@@ -1,0 +1,6 @@
+{{ day }} · {{ time }} ({{ timezone }})
+
+{{ item_text }}
+
+Open planner
+{{ planner_url }}

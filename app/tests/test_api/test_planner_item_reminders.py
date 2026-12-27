@@ -101,7 +101,7 @@ def test_validation_and_timezone(client, planner_item_url, test_db, test_user, m
     assert reminder.local_time == '09:00'
     assert current.send_dt == dt.datetime(2099, 1, 1, 0, 0, tzinfo=dt.timezone.utc)
     message = NotificationsService.render_planner_item_reminder(test_db, current, test_user)
-    assert f'{DAY} · 09:00 (Asia/Tokyo)' in message.text
+    assert 'Thursday, January 1 · 09:00 (Asia/Tokyo)' in message.text
     monkeypatch.setattr(settings, 'IS_EMAIL_ENABLED', False)
     assert client.put(planner_item_url, json={'reminder_time': '09:30'}).status_code == 422
     assert client.put(planner_item_url, json={'reminder_time': None}).status_code == 200
@@ -178,8 +178,13 @@ def test_send_once_without_digest(test_db, due, test_user):
     assert due.context == {}
     assert mail['recipient'] == test_user.email
     assert mail['subject'] == 'Reminder for 18:15'
+    logo_content_id, = mail['inline_pngs']
+    assert mail['inline_pngs'][logo_content_id].startswith(b'\x89PNG\r\n\x1a\n')
+    assert f'src="cid:{logo_content_id}"' in mail['html']
+    assert 'Reminder for 18:15</h1>' in mail['html']
+    assert 'Thursday, January 1 · UTC' in mail['html'] and 'https://example.test/planner/"' in mail['html']
     assert '<New title>' in mail['text'] and '&lt;New title&gt;' in mail['html']
-    assert '18:15' in mail['text'] and DAY in mail['text'] and '/planner/' in mail['text']
+    assert 'Thursday, January 1 · 18:15 (UTC)' in mail['text'] and 'https://example.test/planner/' in mail['text']
     assert due.status == 'sent'
 
 
