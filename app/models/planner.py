@@ -1,7 +1,9 @@
 from sqlalchemy import JSON, Column, String, Integer, Date, ForeignKey, Index, UniqueConstraint, text as sql_text
 from sqlalchemy.orm import relationship
 
+from app.const.notifications import NotificationStatus
 from app.const.planner import PLANNER_ITEM_TEXT_LIMIT, PlannerAgendaType, PlannerItemState
+from app.core.database import Base
 from app.models.base import BaseModel
 
 
@@ -9,6 +11,7 @@ __all__ = (
     'PlannerAgenda',
     'PlannerAgendaItem',
     'PlannerDayItem',
+    'PlannerItemReminder',
 )
 
 
@@ -59,9 +62,29 @@ class PlannerDayItem(BasePlannerItem):
 
     # Relationships
     user = relationship("User", back_populates="planner_day_items")
+    reminder = relationship('PlannerItemReminder', uselist=False, viewonly=True)
 
     def __repr__(self):
         return f"<PlannerDayItem(id={self.id}, day={self.day}, state={self.state})>"
+
+    @property
+    def reminder_time(self) -> str | None:
+        if not self.reminder:
+            return None
+
+        notification = self.reminder.notification
+        if (
+            notification.is_deleted
+            or notification.user_id != self.user_id
+            or notification.status == NotificationStatus.FAILED
+        ):
+            return None
+
+        return self.reminder.local_time
+
+    @property
+    def is_reminder_sent(self) -> bool:
+        return self.reminder_time is not None and self.reminder.notification.status == NotificationStatus.SENT
 
 
 class PlannerAgendaItem(BasePlannerItem):
@@ -82,3 +105,14 @@ class PlannerAgendaItem(BasePlannerItem):
 
     def __repr__(self):
         return f"<PlannerAgendaItem(id={self.id}, agenda_id={self.agenda_id}, state={self.state})>"
+
+
+class PlannerItemReminder(Base):
+    __tablename__ = 'planner_item_reminders'
+
+    planner_item_id = Column(Integer, ForeignKey('planner_day_items.id', ondelete='CASCADE'), primary_key=True)
+    notification_id = Column(Integer, ForeignKey('notifications.id', ondelete='CASCADE'), nullable=False, unique=True)
+    local_time = Column(String(5), nullable=False)
+
+    planner_item = relationship('PlannerDayItem')
+    notification = relationship('Notification', lazy='joined', innerjoin=True)

@@ -7,9 +7,13 @@
 </head>
 <body style="margin:0;background:#f5f5f5;font-family:Arial,sans-serif;color:#222">
   <main style="max-width:600px;margin:24px auto;padding:24px;background:#fff">
-    {% block header %}{% endblock %}
+    <div style="margin:0 0 48px -7px;font-size:18px;font-weight:bold;line-height:36px">
+      <img src="cid:{{ logo_content_id }}" alt="" width="36" height="36"
+        style="width:36px;height:36px;vertical-align:middle;border-radius:6px">Perga
+    </div>
     <h1 style="font-size:24px">{{ subject }}</h1>
     {% block content %}{% endblock %}
+    <p style="margin-top:40px"><a href="{{ planner_url }}" style="display:inline-block;padding:12px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:4px">Open planner</a></p>
     {% block footer %}{% endblock %}
   </main>
 </body>

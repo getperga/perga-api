@@ -21,6 +21,11 @@ YESTERDAY = dt.date(2025, 12, 31)
 WEB_URL = 'https://example.com'
 
 
+@pytest.fixture(autouse=True)
+def configure_web_base_url(monkeypatch):
+    monkeypatch.setattr(settings, 'WEB_BASE_URL', f'{WEB_URL}/')
+
+
 def test_digest_includes_yesterday_in_planner_order():
     engine = create_engine('sqlite://')
     PlannerDayItem.__table__.create(engine)
@@ -41,8 +46,12 @@ def test_digest_includes_yesterday_in_planner_order():
     context = snapshot.model_dump(mode='json')
     assert context['today_items'] == ['Today only']
     assert 'items' not in context
-    message = NotificationsService.render_planner_digest(context, WEB_URL)
+    message = NotificationsService.render_planner_digest(context)
+    assert message.subject == 'Your plan for Thursday, January 1'
     for body in (message.text, message.html):
+        assert message.subject in body
+        assert f'{WEB_URL}/planner/' in body
+        assert f'{WEB_URL}/settings/planner/' in body
         assert 'Hidden' not in body
         assert body.index('Today only') < body.index('Yesterday review') < body.index('Read')
         assert ' — ' not in body
@@ -63,7 +72,7 @@ def test_digest_includes_yesterday_in_planner_order():
 
 def test_today_only_digest_has_empty_checkboxes():
     context = {'day': DAY.isoformat(), 'today_items': ['First', 'Second']}
-    message = NotificationsService.render_planner_digest(context, WEB_URL)
+    message = NotificationsService.render_planner_digest(context)
     image_reference_counts = [message.html.count(f'src="cid:{content_id}"') for content_id in message.inline_pngs]
     assert sorted(image_reference_counts) == [1, 2]
     assert message.html.count('title="Todo"') == 2
@@ -81,7 +90,7 @@ def test_digest_embeds_logo_and_each_visible_checkbox_once(monkeypatch):
             {'text': 'Third', 'state': 'snoozed'},
         ],
     }
-    digest = NotificationsService.render_planner_digest(context, WEB_URL)
+    digest = NotificationsService.render_planner_digest(context)
     message, _ = SMTPEmailTransport()._build_message(
         'reader@example.com', digest.subject, digest.text, digest.html, digest.inline_pngs,
     )
@@ -101,14 +110,15 @@ def test_digest_embeds_logo_and_each_visible_checkbox_once(monkeypatch):
 @pytest.mark.parametrize('reply_to', ['support@example.test', None])
 def test_digest_uses_configured_reply_to_without_changing_delivery(monkeypatch, reply_to):
     monkeypatch.setattr(settings, 'IS_EMAIL_ENABLED', True)
-    monkeypatch.setattr(settings, 'WEB_BASE_URL', WEB_URL)
     monkeypatch.setattr(settings, 'EMAIL_FROM', 'notifications@mail.example.test')
     monkeypatch.setattr(settings, 'EMAIL_REPLY_TO', reply_to)
     monkeypatch.setattr(settings, 'SMTP_USERNAME', None)
     notification = Mock(
-        id=1, is_sent=False, status=NotificationStatus.PENDING, attempts=0,
+        notification_type="planner_digest",
+        id=1, status=NotificationStatus.PENDING, attempts=0,
         send_dt=dt.datetime.now(dt.timezone.utc), context={'day': DAY.isoformat(), 'today_items': []},
     )
+    notification.user.is_deleted = False
     notification.user.email = 'reader@example.test'
     notification.user.preferences.is_planner_digest_enabled = True
     db = Mock(spec=Session)
@@ -132,7 +142,7 @@ def test_yesterday_has_its_own_limit():
         'today_items': ['Today only'] * PLANNER_DIGEST_ITEMS_LIMIT,
         'yesterday_items': [{'text': 'Earlier', 'state': 'todo'}] * (PLANNER_DIGEST_ITEMS_LIMIT + 2),
     }
-    message = NotificationsService.render_planner_digest(context, WEB_URL)
+    message = NotificationsService.render_planner_digest(context)
     assert len(message.inline_pngs) == 2
     for body in (message.text, message.html):
         assert body.count('Today only') == PLANNER_DIGEST_ITEMS_LIMIT
@@ -142,7 +152,7 @@ def test_yesterday_has_its_own_limit():
 
 def test_empty_today():
     context = {'day': DAY.isoformat(), 'today_items': []}
-    empty = NotificationsService.render_planner_digest(context, WEB_URL)
+    empty = NotificationsService.render_planner_digest(context)
     assert 'Yesterday' not in empty.text
     assert 'Yesterday' not in empty.html
     logo_content_id, = empty.inline_pngs
@@ -150,7 +160,7 @@ def test_empty_today():
     assert empty.html.index(f'src="cid:{logo_content_id}"') < empty.html.index('Perga') < empty.html.index('<h1')
 
     context['yesterday_items'] = [{'text': 'Yesterday only', 'state': 'completed'}]
-    message = NotificationsService.render_planner_digest(context, WEB_URL)
+    message = NotificationsService.render_planner_digest(context)
     for body in (message.text, message.html):
         assert 'No tasks planned for today.' in body
         assert 'Yesterday only' in body
@@ -170,7 +180,7 @@ def test_retry_reuses_saved_digest(key):
         send_notification_task.run(notification.id)
         build.assert_not_called()
         send.assert_called_once_with(db, notification.id)
-    message = NotificationsService.render_planner_digest(notification.context, WEB_URL)
+    message = NotificationsService.render_planner_digest(notification.context)
     assert '☐ Saved task' in message.text
 
 

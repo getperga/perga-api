@@ -1,4 +1,4 @@
-from datetime import time
+import datetime as dt
 from enum import Enum
 
 
@@ -7,5 +7,5 @@ class WeekStartDay(str, Enum):
     SUNDAY = "sunday"
 
 
-PLANNER_DIGEST_TIME_DEFAULT = time(8, 0)
+PLANNER_DIGEST_TIME_DEFAULT = dt.time(8, 0)
 PLANNER_DIGEST_TIME_SERVER_DEFAULT = '08:00:00'
