@@ -73,7 +73,11 @@ class PlannerDayItem(BasePlannerItem):
             return None
 
         notification = self.reminder.notification
-        if notification.is_deleted or notification.user_id != self.user_id:
+        if (
+            notification.is_deleted
+            or notification.user_id != self.user_id
+            or notification.status == NotificationStatus.FAILED
+        ):
             return None
 
         return self.reminder.local_time

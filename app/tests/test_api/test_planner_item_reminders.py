@@ -155,7 +155,7 @@ def test_replace_finished_notification(client, planner_item_url, test_db, due, s
 
     items = client.get(ITEMS + 'range/', params={'start_date': DAY, 'days_count': 1}).json()
     assert items[DAY][0]['is_reminder_sent'] == (status == 'sent')
-    assert items[DAY][0]['reminder_time'] == '18:15'
+    assert items[DAY][0]['reminder_time'] == ('18:15' if status == 'sent' else None)
 
     response = client.put(planner_item_url, json={'reminder_time': '19:30'})
     assert response.json()['reminder_time'] == '19:30'
@@ -194,12 +194,15 @@ def test_send_once_without_digest(test_db, due, test_user):
     assert due.status == 'sent'
 
 
-def test_failed_attempts(test_db, due):
+def test_failed_attempts(client, test_db, due):
     with patch('app.core.email.SMTPEmailTransport.send', side_effect=EmailError('unavailable')) as send:
         for _ in range(4):
             NotificationsService.send_notification(test_db, due.id)
     assert send.call_count == 3
     assert due.status == 'failed'
+    item = client.get(ITEMS, params={'days': DAY}).json()[DAY][0]
+    assert item['reminder_time'] is None
+    assert item['is_reminder_sent'] is False
 
 
 @pytest.mark.parametrize('delay_minutes, expected_status', [(14, 'sent'), (16, 'failed')])
@@ -236,7 +239,8 @@ def test_gap_after_timezone_change(client, planner_item_url, test_db, test_user)
     assert response.status_code == 200
     PreferencesService.update_preferences(test_db, test_user.id, PreferencesUpdateSchema(timezone='Europe/Berlin'))
     item = client.get(ITEMS, params={'days': '2099-03-29'}).json()['2099-03-29'][0]
-    assert item['reminder_time'] == '02:30'
+    assert item['reminder_time'] is None
+    assert item['is_reminder_sent'] is False
     notification = test_db.query(PlannerItemReminder).one().notification
     assert notification.status == 'failed'
     assert notification.context == {}
