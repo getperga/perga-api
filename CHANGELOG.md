@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.12]
+
+### Added
+
+- email reminders for planner items
+
 ## [1.2.11]
 
 ### Added
