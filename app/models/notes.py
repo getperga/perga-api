@@ -2,7 +2,7 @@ from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Column, Computed, ForeignKey, ForeignKeyConstraint,
     Index, Integer, String, Text, UniqueConstraint, func,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import deferred, relationship
 
 from app.const.notes import NotesFolderType
@@ -12,6 +12,7 @@ __all__ = (
     'NotesFolder',
     'Note',
     'NotesAttachment',
+    'NotesImport',
 )
 
 
@@ -128,3 +129,17 @@ class NotesAttachment(BaseModel):
         CheckConstraint("status IN ('uploading', 'ready')", name='ck_notes_attachments_status'),
         Index('ix_notes_attachments_cleanup', 'is_deleted', 'deleted_dt'),
     )
+
+
+class NotesImport(BaseModel):
+    __tablename__ = 'notes_imports'
+    __table_args__ = (
+        Index('ix_notes_imports_user_id_id', 'user_id', 'id'),
+    )
+
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    filename = Column(String(256), nullable=False)
+    file_count = Column(Integer, nullable=False)
+    imported_count = Column(Integer, nullable=False)
+    error_count = Column(Integer, nullable=False)
+    errors = Column(JSONB, nullable=False)
