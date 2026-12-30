@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException
 
-from app.const.notes import NOTE_IMPORT_EXTENSIONS
+from app.const.notes import NOTES_IMPORT_EXTENSIONS
 
 from .notes_import_links_service import NotesImportLinksService
 
@@ -38,7 +38,7 @@ class NotesImportParserService:
     @classmethod
     def decode_note(cls, filename: str, content: bytes) -> str:
         extension = posixpath.splitext(filename)[1].lower()
-        if extension not in NOTE_IMPORT_EXTENSIONS:
+        if extension not in NOTES_IMPORT_EXTENSIONS:
             raise HTTPException(422, 'Unsupported note format')
         # UTF-32 LE starts with the same two bytes as UTF-16 LE
         encoding = 'utf-8-sig'

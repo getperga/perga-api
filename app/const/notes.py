@@ -32,6 +32,8 @@ EXPORT_MEDIA_TYPE_MAP = {
     ExportType.PDF: 'application/pdf',
 }
 
+FILE_EXTENSIONS = {'pdf', 'txt', 'md', 'csv', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip'}
+NOTES_IMPORT_EXTENSIONS = ('.md', '.markdown', '.html', '.htm', '.txt')
 IMPORT_SIZE_LIMIT_MB = 10
 IMPORT_SIZE_LIMIT = IMPORT_SIZE_LIMIT_MB * 1024 * 1024
 

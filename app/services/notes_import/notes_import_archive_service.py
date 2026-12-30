@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from bs4 import BeautifulSoup
 from fastapi import HTTPException
 
-from app.const.notes import IMPORT_SIZE_LIMIT, NOTE_IMPORT_EXTENSIONS
+from app.const.notes import IMPORT_SIZE_LIMIT, NOTES_IMPORT_EXTENSIONS
 from app.core.config import settings
 
 from .notes_import_links_service import NotesImportLinksService
@@ -148,7 +148,7 @@ class NotesImportArchiveService:
             visible_files = shared_files | files
             ignored_trash_paths = self._find_backup_trash_paths(archives_by_entry, files)
             for path, info in files.items():
-                if posixpath.splitext(path)[1].lower() not in NOTE_IMPORT_EXTENSIONS:
+                if posixpath.splitext(path)[1].lower() not in NOTES_IMPORT_EXTENSIONS:
                     continue
                 if self.ARCHIVE_ASSETS_FOLDER_NAME in path.split('/')[:-1] or path.startswith(ignored_trash_paths):
                     continue
@@ -204,7 +204,7 @@ class NotesImportArchiveService:
             return False
         for link in links:
             target = NotesImportLinksService.local_link_path(link['href'], path)
-            if target not in files or posixpath.splitext(target)[1].lower() not in NOTE_IMPORT_EXTENSIONS:
+            if target not in files or posixpath.splitext(target)[1].lower() not in NOTES_IMPORT_EXTENSIONS:
                 return False
             if link.get_text(strip=True) != posixpath.splitext(posixpath.basename(target))[0]:
                 return False

@@ -6,7 +6,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 from fastapi import HTTPException
 
-from app.const.notes import FILE_EXTENSIONS, NOTE_IMPORT_EXTENSIONS
+from app.const.notes import FILE_EXTENSIONS, NOTES_IMPORT_EXTENSIONS
 
 
 class NotesImportLinksService:
@@ -97,7 +97,7 @@ class NotesImportLinksService:
                         link.replace_with(image)
                     references.setdefault(path, []).append(image)
                     continue
-                if extension in NOTE_IMPORT_EXTENSIONS or extension[1:] not in FILE_EXTENSIONS:
+                if extension in NOTES_IMPORT_EXTENSIONS or extension[1:] not in FILE_EXTENSIONS:
                     continue
             references.setdefault(path, []).append(link)
         return references
