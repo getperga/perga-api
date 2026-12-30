@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.2.13]
+
+### Added
+
+- notes import history
+
+### Changed
+
+- skip exact duplicates during notes import
+- improve import of different encodings
+
+### Fixed
+
+- missing meta data during notes import
+
 ## [1.2.12]
 
 ### Added
