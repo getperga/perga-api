@@ -131,7 +131,9 @@ class NoteService(BaseService[Note]):
         return notes
 
     @classmethod
-    def create_note(cls, db: Session, user_id: int, create_data: NoteCreateSchema) -> Note:
+    def create_note(
+        cls, db: Session, user_id: int, create_data: NoteCreateSchema, *, should_commit: bool = True,
+    ) -> Note:
         data = create_data.model_dump()
         if data.get('body'):
             data['body'] = cls._clean_html(data['body'])
@@ -148,13 +150,19 @@ class NoteService(BaseService[Note]):
         db_note.body = cls._clean_html(NotesAttachmentsService.synchronize_body(
             db, db_note, db_note.body or '', previous_body='',
         ))
-        db.commit()
 
-        db.refresh(db_note)
+        if should_commit:
+            db.commit()
+            db.refresh(db_note)
+        else:
+            db.flush()
+
         return db_note
 
     @classmethod
-    def update_note(cls, db: Session, note_id: int, user_id: int, update_data: NoteUpdateSchema) -> Note | None:
+    def update_note(
+        cls, db: Session, note_id: int, user_id: int, update_data: NoteUpdateSchema, *, should_commit: bool = True,
+    ) -> Note | None:
         update_data_dict = update_data.model_dump(exclude_unset=True)
         if 'folder_id' in update_data_dict:
             NotesFolderService.lock_tree(db, user_id)
@@ -188,9 +196,11 @@ class NoteService(BaseService[Note]):
 
         for field, value in update_data_dict.items():
             setattr(db_note, field, value)
-        db.commit()
-
-        db.refresh(db_note)
+        if should_commit:
+            db.commit()
+            db.refresh(db_note)
+        else:
+            db.flush()
         return db_note
 
     @classmethod

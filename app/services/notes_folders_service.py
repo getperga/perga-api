@@ -40,7 +40,9 @@ class NotesFolderService(BaseService[NotesFolder]):
         raise HTTPException(404, 'Folder not found')
 
     @classmethod
-    def create_folder(cls, db: Session, user_id: int, create_data: NotesFolderCreateSchema) -> NotesFolder:
+    def create_folder(
+        cls, db: Session, user_id: int, create_data: NotesFolderCreateSchema, *, should_commit: bool = True,
+    ) -> NotesFolder:
         data = create_data.model_dump()
         if data.get('parent_id') is None:
             root_folder = cls.get_root_folder(db, user_id)
@@ -54,8 +56,11 @@ class NotesFolderService(BaseService[NotesFolder]):
             **data
         )
         db.add(db_folder)
-        db.commit()
-        db.refresh(db_folder)
+        if should_commit:
+            db.commit()
+            db.refresh(db_folder)
+        else:
+            db.flush()
         return db_folder
 
     @classmethod
