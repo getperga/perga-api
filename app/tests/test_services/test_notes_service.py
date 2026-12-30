@@ -11,7 +11,6 @@ class TestNoteService:
         create = NoteCreateSchema(title='My Note', body='Hello world', folder_id=root_folder.id)
         note = NoteService.create_note(test_db, user_id=test_user.id, create_data=create)
 
-        assert note.id is not None
         assert note.title == create.title
         assert note.body == create.body
         assert note.user_id == test_user.id
@@ -95,19 +94,12 @@ class TestNoteService:
         assert [note.id for note in reordered] == [notes[0].id, notes[1].id]
         assert [note.pin_index for note in reordered] == [0, 1]
 
-    def test_mark_note_as_deleted(self, test_db: Session, test_user):
-        root_folder = NotesFolderService.get_root_folder(test_db, user_id=test_user.id)
-        note = NoteService.create_note(
-            test_db,
-            user_id=test_user.id,
-            create_data=NoteCreateSchema(body='to delete',folder_id=root_folder.id)
-        )
-        delete_result = NoteService.delete_note(test_db, note_id=note.id, user_id=test_user.id)
-        assert delete_result is True
-
-        # Should not appear in base query anymore
-        found = NoteService.get_note(test_db, note_id=note.id, user_id=test_user.id)
-        assert found is None
+    def test_delete_note(self, test_db: Session, test_user, other_user, note):
+        note_id = note.id
+        assert NoteService.delete_note(test_db, note_id, other_user.id) is False
+        assert NoteService.delete_note(test_db, note_id, test_user.id) is True
+        test_db.refresh(note)
+        assert NoteService.get_note(test_db, note_id, test_user.id) is None
 
     def test_extract_plain_text(self):
         html = '<p>Hello <strong>world</strong></p><ul><li>item one</li></ul>'

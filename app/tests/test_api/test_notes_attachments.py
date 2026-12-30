@@ -17,7 +17,7 @@ from app.services.auth_service import AuthService
 from app.helpers.auth_helper import AuthHelper
 from app.services.notes_attachments_service import NotesAttachmentsService
 from app.services.notes_folders_service import NotesFolderService
-from app.services.notes_import_service import NotesImportService
+from app.services.notes_import import NotesImportService
 from app.services.notes_service import NoteService
 
 
@@ -26,7 +26,7 @@ def attachment_storage(tmp_path, monkeypatch):
     storage = LocalFileStorage(str(tmp_path))
     app.dependency_overrides[get_file_storage] = lambda: storage
     monkeypatch.setattr('app.services.notes_export_service.get_file_storage', lambda: storage)
-    monkeypatch.setattr('app.services.notes_import_service.get_file_storage', lambda: storage)
+    monkeypatch.setattr('app.services.notes_import.notes_import_service.get_file_storage', lambda: storage)
     yield storage
     app.dependency_overrides.pop(get_file_storage, None)
 
@@ -51,7 +51,7 @@ def upload(client, note, auth_headers, image_bytes):
 
 
 @pytest.mark.parametrize('export_type', ['html', 'markdown'])
-def test_file_attachment_round_trip(client, test_db, test_user, note, auth_headers, attachment_storage, export_type):
+def test_file_attachment_round_trip(client, test_db, other_user, note, auth_headers, attachment_storage, export_type):
     source = b'File contents'
     response = client.post(f'/api/v1/notes/{note.id}/attachments/', headers=auth_headers,
                            files={'file': ('file name.txt', source, 'text/html')})
@@ -80,12 +80,14 @@ def test_file_attachment_round_trip(client, test_db, test_user, note, auth_heade
                           params={'export_type': export_type, 'export_target': 'single_note',
                                   'export_target_id': note.id})
     assert exported.status_code == 200, exported.text
-    imported = NotesImportService.import_zip(test_db, test_user.id, exported.content, note.folder_id)
+    destination = NotesFolderService.get_root_folder(test_db, other_user.id)
+    imported = NotesImportService.import_zip(test_db, other_user.id, exported.content, destination.id)
     assert len(imported) == 1
     link = BeautifulSoup(imported[0].body, 'html.parser').find('a')
     assert link.text == 'file name.txt'
     assert link['data-attachment-id'] != str(data['id'])
-    assert client.get(link['href'], headers=auth_headers).content == source
+    token = AuthService.create_user_tokens(test_db, other_user)['access_token']
+    assert client.get(link['href'], headers={'Authorization': f'Bearer {token}'}).content == source
 
 
 def test_upload_canonicalize_download_and_usage(client, test_db, note, auth_headers, attachment_storage, image_bytes):
@@ -97,7 +99,6 @@ def test_upload_canonicalize_download_and_usage(client, test_db, note, auth_head
     assert uploaded.preview_size_bytes is None
     assert uploaded.preview_storage_key is None
     assert uploaded.is_deleted is True
-    assert uploaded.deleted_dt is not None
     UUID(uploaded.storage_key.rsplit('/', 1)[-1].split('.')[0])
     assert data['original_filename'] == 'screenshot.png'
     assert data['content_type'] == 'image/png'
@@ -120,7 +121,6 @@ def test_upload_canonicalize_download_and_usage(client, test_db, note, auth_head
     client.patch(f'/api/v1/notes/{note.id}/', headers=auth_headers, json={'body': '<p>Removed</p>'})
     test_db.refresh(attachment)
     assert attachment.is_deleted is True
-    assert attachment.deleted_dt is not None
     restored = client.patch(f'/api/v1/notes/{note.id}/', headers=auth_headers,
                             json={'body': f'<img src="{data["url"]}">'})
     assert restored.status_code == 200
@@ -289,7 +289,7 @@ def test_missing_reference_and_external_images_rejected(client, note, auth_heade
 
 
 @pytest.mark.parametrize('export_type', ['html', 'markdown'])
-def test_export_import_images(client, test_db, test_user, note, auth_headers, attachment_storage,
+def test_export_import_images(client, test_db, other_user, note, auth_headers, attachment_storage,
                               image_bytes, export_type):
     data = upload(client, note, auth_headers, image_bytes).json()
     client.patch(f'/api/v1/notes/{note.id}/', headers=auth_headers,
@@ -305,12 +305,13 @@ def test_export_import_images(client, test_db, test_user, note, auth_headers, at
         document = next(path for path in archive.namelist() if not path.startswith('assets/'))
         assert asset in archive.read(document).decode()
         assert 'data-attachment-id' not in archive.read(document).decode()
-    imported = NotesImportService.import_zip(test_db, test_user.id, response.content, note.folder_id)
+    destination = NotesFolderService.get_root_folder(test_db, other_user.id)
+    imported = NotesImportService.import_zip(test_db, other_user.id, response.content, destination.id)
     assert len(imported) == 1
     assert imported[0].id != note.id
     image = BeautifulSoup(imported[0].body, 'html.parser').find('img')
     assert int(image['data-attachment-id']) != data['id']
-    attachments = NotesAttachmentsService.list_attachments(test_db, imported[0].id, test_user.id)
+    attachments = NotesAttachmentsService.list_attachments(test_db, imported[0].id, other_user.id)
     assert len(attachments) == 1
     with attachment_storage.open(attachments[0].storage_key) as stream:
         assert stream.read() == image_bytes

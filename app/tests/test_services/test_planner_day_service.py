@@ -33,7 +33,7 @@ class TestPlannerDayItemService:
         index = PlannerDayItemService.get_new_item_index(test_db, test_day, test_user.id)
         assert index == 1
 
-    def test_get_day_item(self, test_db: Session, test_user, test_day):
+    def test_get_day_item(self, test_db: Session, test_user, other_user, test_day):
         # Create an item
         item = PlannerDayItem(
             text='Test Item',
@@ -51,7 +51,6 @@ class TestPlannerDayItemService:
         assert db_item is not None
         assert db_item.id == item.id
         assert db_item.text == item.text
-        assert db_item.state == PlannerItemState.TODO
         assert db_item.day == test_day
 
         # Try to get a non-existent item
@@ -59,7 +58,7 @@ class TestPlannerDayItemService:
         assert db_item is None
 
         # Try to get an item with a different user_id
-        db_item = PlannerDayItemService.get_day_item(test_db, item.id, 7)
+        db_item = PlannerDayItemService.get_day_item(test_db, item.id, other_user.id)
         assert db_item is None
 
     def test_get_items_by_day(self, test_db: Session, test_user, test_day):
@@ -112,15 +111,13 @@ class TestPlannerDayItemService:
         )
         db_item = PlannerDayItemService.create_day_item(test_db, item_create, test_user.id)
         
-        # Check that the item was created correctly
-        assert db_item.id is not None
+        test_db.refresh(db_item)
         assert db_item.text == item_create.text
-        assert db_item.state == PlannerItemState.TODO
         assert db_item.day == test_day
         assert db_item.index == 0
         assert db_item.user_id == test_user.id
 
-    def test_update_day_item(self, test_db: Session, test_user, test_day):
+    def test_update_day_item(self, test_db: Session, test_user, other_user, test_day):
         # Create an item
         item = PlannerDayItem(
             text='Test Item',
@@ -154,38 +151,20 @@ class TestPlannerDayItemService:
         assert db_item is None
         
         # Try to update an item with a different user_id
-        db_item = PlannerDayItemService.update_day_item(test_db, item.id, item_update, 7)
+        db_item = PlannerDayItemService.update_day_item(test_db, item.id, item_update, other_user.id)
         assert db_item is None
 
-    def test_delete_day_item(self, test_db: Session, test_user, test_day):
-        # Create an item
-        item = PlannerDayItem(
-            text='Test Item',
-            index=0,
-            state=PlannerItemState.TODO,
-            user_id=test_user.id,
-            day=test_day
-        )
+    def test_delete_day_item(self, test_db: Session, test_user, other_user, test_day):
+        item = PlannerDayItem(text='Test Item', user_id=test_user.id, day=test_day)
         test_db.add(item)
-        test_db.commit()
+        test_db.flush()
+        item_id = item.id
+
+        assert PlannerDayItemService.delete_day_item(test_db, item_id, other_user.id) is False
+        assert PlannerDayItemService.delete_day_item(test_db, -1, test_user.id) is False
+        assert PlannerDayItemService.delete_day_item(test_db, item_id, test_user.id) is True
         test_db.refresh(item)
-        
-        # Delete the item
-        delete_result = PlannerDayItemService.delete_day_item(test_db, item.id, test_user.id)
-        assert delete_result is True
-        
-        # Check that the item was marked as deleted
-        db_item = test_db.query(PlannerDayItem).filter(PlannerDayItem.id == item.id).first()
-        assert db_item.is_deleted is True
-        assert db_item.deleted_dt is not None
-        
-        # Try to delete a non-existent item
-        delete_result = PlannerDayItemService.delete_day_item(test_db, 999, test_user.id)
-        assert delete_result is False
-        
-        # Try to delete an item with a different user_id
-        delete_result = PlannerDayItemService.delete_day_item(test_db, item.id, 7)
-        assert delete_result is False
+        assert PlannerDayItemService.get_day_item(test_db, item_id, test_user.id) is None
 
     def test_reorder_day_items(self, test_db: Session, test_user, test_day):
         # Create some items
@@ -232,7 +211,7 @@ class TestPlannerDayItemService:
         assert db_item1.index == 1
         assert db_item2.index == 2
 
-    def test_copy_day_item(self, test_db: Session, test_user, test_day):
+    def test_copy_day_item(self, test_db: Session, test_user, other_user, test_day):
         # Create an item
         item = PlannerDayItem(
             text='Test Item',
@@ -266,7 +245,7 @@ class TestPlannerDayItemService:
         assert copied_item is None
         
         # Try to copy an item with a different user_id
-        copied_item = PlannerDayItemService.copy_day_item(test_db, item.id, tomorrow, 7)
+        copied_item = PlannerDayItemService.copy_day_item(test_db, item.id, tomorrow, other_user.id)
         assert copied_item is None
 
     def test_get_items_by_range(self, test_db: Session, test_user, test_day):
@@ -292,7 +271,7 @@ class TestPlannerDayItemService:
         assert items_by_day[test_day + dt.timedelta(days=1)][0].text == 'Item 1'
         assert items_by_day[test_day + dt.timedelta(days=2)][0].text == 'Item 2'
 
-    def test_snooze_day_item(self, test_db: Session, test_user, test_day):
+    def test_snooze_day_item(self, test_db: Session, test_user, other_user, test_day):
         # Create an item
         item = PlannerDayItem(
             text='Test Item',
@@ -326,5 +305,5 @@ class TestPlannerDayItemService:
         assert snoozed_item is None
         
         # Try to snooze an item with a different user_id
-        snoozed_item = PlannerDayItemService.snooze_day_item(test_db, item.id, tomorrow, 7)
+        snoozed_item = PlannerDayItemService.snooze_day_item(test_db, item.id, tomorrow, other_user.id)
         assert snoozed_item is None

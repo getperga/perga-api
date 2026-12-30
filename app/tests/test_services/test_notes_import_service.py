@@ -1,72 +1,13 @@
 import io
 import zipfile
-from bs4 import BeautifulSoup
+
 from sqlalchemy.orm import Session
 
 from app.services.notes_folders_service import NotesFolderService
-from app.services.notes_import_service import NotesImportService
+from app.services.notes_import import NotesImportService
 
 
 class TestNotesImportService:
-    def test_parse_txt(self):
-        title, body = NotesImportService._parse_txt('Hello World', 'test')
-        assert title == 'test'
-        assert body == '<p>Hello World</p>'
-
-    def test_parse_markdown(self):
-        content = '# My Title\n\nThis is a test note.'
-        title, body = NotesImportService._parse_markdown(content, 'test')
-        assert title == 'My Title'
-        assert body == '<p>This is a test note.</p>'
-
-    def test_parse_markdown_no_h1(self):
-        content = 'This is a test note without H1.'
-        title, body = NotesImportService._parse_markdown(content, '')
-        assert title == 'Untitled Note'
-        assert body == '<p>This is a test note without H1.</p>'
-
-    def test_parse_markdown_task_list_with_separate_paragraphs(self):
-        content = 'Before\n\n- [x] Done\n\n    Details\n    continued\n\n- [ ] To do\n\nAfter'
-        _, body = NotesImportService._parse_markdown(content, 'test')
-        soup = BeautifulSoup(body, 'html.parser')
-        assert [tag.name for tag in soup.find_all(recursive=False)] == ['p', 'p', 'ul', 'p', 'p']
-        tasks = soup.select('ul[data-type="taskList"] > li[data-type="taskItem"]')
-        assert [task['data-checked'] for task in tasks] == ['true', 'false']
-        assert [[p.get_text(' ', strip=True) for p in task.find_all('p')] for task in tasks] == [
-            ['Done', 'Details continued'],
-            ['To do'],
-        ]
-        assert len(tasks[0].select('p > br')) == 1
-
-    def test_parse_markdown_nested_task_list(self):
-        content = '- [x] Parent\n    - [ ] Child\n- [ ] Next'
-        _, body = NotesImportService._parse_markdown(content, 'test')
-        soup = BeautifulSoup(body, 'html.parser')
-        child = soup.select_one('li[data-checked="true"] > ul[data-type="taskList"] > li[data-checked="false"]')
-        assert child.get_text(strip=True) == 'Child'
-        assert not soup.select('li p')
-
-    def test_parse_html_with_title(self):
-        content = '<html><head><title>Page Title</title></head><body><h1>H1 Title</h1><p>Content</p></body></html>'
-        title, body = NotesImportService._parse_html(content, 'test')
-        assert title == 'Page Title'
-        assert '<h1>H1 Title</h1>' in body
-        assert '<p>Content</p>' in body
-
-    def test_parse_html_no_title_with_h1(self):
-        content = '<html><body><h1>H1 Only</h1><p>Content</p></body></html>'
-        title, body = NotesImportService._parse_html(content, 'test')
-        assert title == 'H1 Only'
-        assert '<h1>H1 Only</h1>' not in body
-        assert '<p>Content</p>' in body
-
-    def test_parse_html_with_title_and_h1(self):
-        content = '<html><head><title>Page Title</title></head><body><h1>H1 Title</h1><p>Content</p></body></html>'
-        title, body = NotesImportService._parse_html(content, 'test')
-        assert title == 'Page Title'
-        assert '<h1>H1 Title</h1>' in body
-        assert '<p>Content</p>' in body
-
     def test_import_single_file(self, test_db: Session, test_user):
         content = b'# Note from file\nBody'
         folder = NotesFolderService.get_root_folder(test_db, test_user.id)

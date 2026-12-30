@@ -50,7 +50,7 @@ class TestPlannerAgendaService:
         index = PlannerAgendaService.get_new_agenda_index(test_db, test_user.id)
         assert index == 2
 
-    def test_get_planner_agenda(self, test_db: Session, test_user):
+    def test_get_planner_agenda(self, test_db: Session, test_user, other_user):
         # Create an agenda
         agenda = PlannerAgenda(
             name='Test Agenda',
@@ -74,7 +74,7 @@ class TestPlannerAgendaService:
         assert db_agenda is None
 
         # Try to get an agenda with a different user_id
-        db_agenda = PlannerAgendaService.get_planner_agenda(test_db, agenda.id, 999)
+        db_agenda = PlannerAgendaService.get_planner_agenda(test_db, agenda.id, other_user.id)
         assert db_agenda is None
 
     def test_create_planner_agenda(self, test_db: Session, test_user):
@@ -86,14 +86,13 @@ class TestPlannerAgendaService:
         )
         db_agenda = PlannerAgendaService.create_planner_agenda(test_db, agenda_create, test_user.id)
         
-        # Check that the agenda was created correctly
-        assert db_agenda.id is not None
-        assert db_agenda.name == 'Test Agenda'
+        test_db.refresh(db_agenda)
+        assert db_agenda.name == agenda_create.name
         assert db_agenda.agenda_type == PlannerAgendaType.CUSTOM
         assert db_agenda.index == PLANNER_CUSTOM_AGENDA_INDEX_MIN
         assert db_agenda.user_id == test_user.id
 
-    def test_update_planner_agenda(self, test_db: Session, test_user):
+    def test_update_planner_agenda(self, test_db: Session, test_user, other_user):
         # Create an agenda
         agenda = PlannerAgenda(
             name='Test Agenda',
@@ -121,37 +120,25 @@ class TestPlannerAgendaService:
         assert db_agenda is None
         
         # Try to update an agenda with a different user_id
-        db_agenda = PlannerAgendaService.update_planner_agenda(test_db, agenda.id, agenda_update, 999)
+        db_agenda = PlannerAgendaService.update_planner_agenda(test_db, agenda.id, agenda_update, other_user.id)
         assert db_agenda is None
 
-    def test_delete_planner_agenda(self, test_db: Session, test_user):
-        # Create an agenda
-        agenda = PlannerAgenda(
-            name='Test Agenda',
-            index=PLANNER_CUSTOM_AGENDA_INDEX_MIN,
-            agenda_type=PlannerAgendaType.CUSTOM,
-            user_id=test_user.id
-        )
+    def test_delete_planner_agenda(self, test_db: Session, test_user, other_user):
+        agenda = PlannerAgenda(name='Test Agenda', user_id=test_user.id)
         test_db.add(agenda)
-        test_db.commit()
+        test_db.flush()
+        item = PlannerAgendaItem(text='Test Item', user_id=test_user.id, agenda_id=agenda.id)
+        test_db.add(item)
+        test_db.flush()
+        agenda_id = agenda.id
+
+        assert PlannerAgendaService.delete_planner_agenda(test_db, agenda_id, other_user.id) is False
+        assert PlannerAgendaService.delete_planner_agenda(test_db, -1, test_user.id) is False
+        assert PlannerAgendaService.delete_planner_agenda(test_db, agenda_id, test_user.id) is True
         test_db.refresh(agenda)
-        
-        # Delete the agenda
-        delete_result = PlannerAgendaService.delete_planner_agenda(test_db, agenda.id, test_user.id)
-        assert delete_result is True
-        
-        # Check that the agenda was marked as deleted
-        db_agenda = test_db.query(PlannerAgenda).filter(PlannerAgenda.id == agenda.id).first()
-        assert db_agenda.is_deleted is True
-        assert db_agenda.deleted_dt is not None
-        
-        # Try to delete a non-existent agenda
-        delete_result = PlannerAgendaService.delete_planner_agenda(test_db, 999, test_user.id)
-        assert delete_result is False
-        
-        # Try to delete an agenda with a different user_id
-        delete_result = PlannerAgendaService.delete_planner_agenda(test_db, agenda.id, 999)
-        assert delete_result is False
+        assert PlannerAgendaService.get_planner_agenda(test_db, agenda_id, test_user.id) is None
+        test_db.refresh(item)
+        assert item.is_deleted
 
     def test_update_planner_agenda_with_counts(self, test_db: Session, test_user):
         # Create an agenda

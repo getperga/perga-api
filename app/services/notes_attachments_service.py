@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from typing import BinaryIO
 from uuid import uuid4
 
-from app.const.notes import NotesFolderType
+from app.const.notes import FILE_EXTENSIONS, NotesFolderType
 from app.core.config import settings
 from app.core.file_storage import FileStorage, StorageError
 from app.models.notes import Note, NotesAttachment, NotesFolder
@@ -21,7 +21,6 @@ from app.models.auth import User
 logger = logging.getLogger(__name__)
 
 FORMATS = {'PNG': ('image/png', 'png'), 'JPEG': ('image/jpeg', 'jpg'), 'WEBP': ('image/webp', 'webp')}
-FILE_EXTENSIONS = {'pdf', 'txt', 'md', 'csv', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip'}
 FILE_CONTENT_TYPE = 'application/octet-stream'
 INCOMPLETE_UPLOAD_TTL_DAYS = 1
 IMAGE_PREVIEW_MAX_EDGE = 1600
@@ -154,7 +153,8 @@ class NotesAttachmentsService:
 
     @classmethod
     def upload(
-        cls, db: Session, storage: FileStorage, note_id: int, user_id: int, file: BinaryIO, filename: str
+        cls, db: Session, storage: FileStorage, note_id: int, user_id: int, file: BinaryIO, filename: str,
+        *, pending_storage_keys: list[str] | None = None,
     ) -> NotesAttachment:
         # validate note and image
         cls.get_note(db, note_id, user_id, editable=True)
@@ -192,6 +192,16 @@ class NotesAttachmentsService:
             preview_storage_key=f'{storage_path}-preview.webp' if preview else None,
         )
         db.add(attachment)
+        if pending_storage_keys is not None:
+            # track keys before writing so the importer can delete even partially written files
+            db.flush()
+            pending_storage_keys.append(attachment.storage_key)
+            if attachment.preview_storage_key:
+                pending_storage_keys.append(attachment.preview_storage_key)
+            cls._write_attachment(storage, attachment, file, preview)
+            db.flush()
+            return attachment
+
         db.commit()
 
         attachment_id = attachment.id
@@ -199,12 +209,7 @@ class NotesAttachmentsService:
             # keep the note locked during I/O so cleanup cannot reclaim a live upload
             cls.get_note(db, note_id, user_id, lock=True, editable=True)
             attachment = db.query(NotesAttachment).filter(NotesAttachment.id == attachment_id).with_for_update().one()
-            storage.put(attachment.storage_key, file, content_type)
-            if preview is not None:
-                storage.put(attachment.preview_storage_key, BytesIO(preview), IMAGE_PREVIEW_CONTENT_TYPE)
-                attachment.preview_size_bytes = len(preview)
-            attachment.status = 'ready'
-            attachment.mark_as_deleted()
+            cls._write_attachment(storage, attachment, file, preview)
             db.commit()
         except Exception:
             db.rollback()
@@ -225,6 +230,17 @@ class NotesAttachmentsService:
 
         db.refresh(attachment)
         return attachment
+
+    @staticmethod
+    def _write_attachment(
+        storage: FileStorage, attachment: NotesAttachment, file: BinaryIO, preview: bytes | None,
+    ) -> None:
+        storage.put(attachment.storage_key, file, attachment.content_type)
+        if preview is not None:
+            storage.put(attachment.preview_storage_key, BytesIO(preview), IMAGE_PREVIEW_CONTENT_TYPE)
+            attachment.preview_size_bytes = len(preview)
+        attachment.status = 'ready'
+        attachment.mark_as_deleted()
 
     @staticmethod
     def retention_cutoff() -> dt.datetime:

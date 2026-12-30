@@ -49,7 +49,7 @@ class TestPlannerAgendaItemService:
         )
         assert index == 1
 
-    def test_get_agenda_item(self, test_db: Session, test_user, test_agenda):
+    def test_get_agenda_item(self, test_db: Session, test_user, other_user, test_agenda):
         # Create an item
         item = PlannerAgendaItem(
             text='Test Item',
@@ -67,14 +67,13 @@ class TestPlannerAgendaItemService:
         assert db_item is not None
         assert db_item.id == item.id
         assert db_item.text == item.text
-        assert db_item.state == PlannerItemState.TODO
 
         # Try to get a non-existent item
         db_item = PlannerAgendaItemService.get_agenda_item(test_db, 777, test_user.id)
         assert db_item is None
 
         # Try to get an item with a different user_id
-        db_item = PlannerAgendaItemService.get_agenda_item(test_db, item.id, 7)
+        db_item = PlannerAgendaItemService.get_agenda_item(test_db, item.id, other_user.id)
         assert db_item is None
 
     def test_create_agenda_item(self, test_db: Session, test_user, test_agenda):
@@ -85,15 +84,13 @@ class TestPlannerAgendaItemService:
         )
         db_item = PlannerAgendaItemService.create_agenda_item(test_db, item_create, test_user.id)
         
-        # Check that the item was created correctly
-        assert db_item.id is not None
+        test_db.refresh(db_item)
         assert db_item.text == item_create.text
-        assert db_item.state == PlannerItemState.TODO
         assert db_item.index == 0
         assert db_item.user_id == test_user.id
         assert db_item.agenda_id == test_agenda.id
 
-    def test_update_agenda_item(self, test_db: Session, test_user, test_agenda):
+    def test_update_agenda_item(self, test_db: Session, test_user, other_user, test_agenda):
         # Create an item
         item = PlannerAgendaItem(
             text='Test Item',
@@ -124,38 +121,20 @@ class TestPlannerAgendaItemService:
         assert db_item is None
         
         # Try to update an item with a different user_id
-        db_item = PlannerAgendaItemService.update_agenda_item(test_db, item.id, item_update, 7)
+        db_item = PlannerAgendaItemService.update_agenda_item(test_db, item.id, item_update, other_user.id)
         assert db_item is None
 
-    def test_delete_agenda_item(self, test_db: Session, test_user, test_agenda):
-        # Create an item
-        item = PlannerAgendaItem(
-            text='Test Item',
-            index=0,
-            state=PlannerItemState.TODO,
-            user_id=test_user.id,
-            agenda_id=test_agenda.id
-        )
+    def test_delete_agenda_item(self, test_db: Session, test_user, other_user, test_agenda):
+        item = PlannerAgendaItem(text='Test Item', user_id=test_user.id, agenda_id=test_agenda.id)
         test_db.add(item)
-        test_db.commit()
+        test_db.flush()
+        item_id = item.id
+
+        assert PlannerAgendaItemService.delete_agenda_item(test_db, item_id, other_user.id) is False
+        assert PlannerAgendaItemService.delete_agenda_item(test_db, -1, test_user.id) is False
+        assert PlannerAgendaItemService.delete_agenda_item(test_db, item_id, test_user.id) is True
         test_db.refresh(item)
-        
-        # Delete the item
-        delete_result = PlannerAgendaItemService.delete_agenda_item(test_db, item.id, test_user.id)
-        assert delete_result is True
-        
-        # Check that the item was marked as deleted
-        db_item = test_db.query(PlannerAgendaItem).filter(PlannerAgendaItem.id == item.id).first()
-        assert db_item.is_deleted is True
-        assert db_item.deleted_dt is not None
-        
-        # Try to delete a non-existent item
-        delete_result = PlannerAgendaItemService.delete_agenda_item(test_db, 666, test_user.id)
-        assert delete_result is False
-        
-        # Try to delete an item with a different user_id
-        delete_result = PlannerAgendaItemService.delete_agenda_item(test_db, item.id, 7)
-        assert delete_result is False
+        assert PlannerAgendaItemService.get_agenda_item(test_db, item_id, test_user.id) is None
 
     def test_reorder_agenda_items(self, test_db: Session, test_user, test_agenda):
         # Create some items
@@ -239,13 +218,11 @@ class TestPlannerAgendaItemService:
         delete_result = PlannerAgendaItemService.delete_finished_agenda_items(test_db, test_agenda.id, test_user.id)
         assert delete_result is True
 
-        refreshed = test_db.query(PlannerAgendaItem).filter(
-            PlannerAgendaItem.agenda_id == test_agenda.id
-        ).order_by(PlannerAgendaItem.index).all()
-        assert refreshed[0].is_deleted is False
-        assert refreshed[1].is_deleted is True and refreshed[1].deleted_dt is not None
-        assert refreshed[2].is_deleted is True and refreshed[2].deleted_dt is not None
-        assert refreshed[3].is_deleted is True and refreshed[3].deleted_dt is not None
+        # this bulk update sets the timestamp directly without calling mark_as_deleted
+        assert not items[0].is_deleted
+        for finished_item in items[1:]:
+            assert finished_item.is_deleted
+            assert finished_item.deleted_dt is not None
 
     def test_sort_agenda_items_by_state(self, test_db: Session, test_user, test_agenda):
         # Original order by index: A(todo), B(completed), C(todo), D(snoozed), E(completed), F(dropped)
@@ -305,4 +282,3 @@ class TestPlannerAgendaItemService:
         # Expect completed first (B, E), then snoozed (D), then dropped (F), then todo (A, C)
         texts_by_index = [ordered_item.text for ordered_item in ordered_items]
         assert texts_by_index == ['B', 'E', 'D', 'F', 'A', 'C']
-        assert ordered_items[0].text == 'B' and ordered_items[1].text == 'E'

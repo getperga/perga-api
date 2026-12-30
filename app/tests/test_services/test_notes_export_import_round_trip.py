@@ -5,12 +5,12 @@ from app.schemas.notes import NoteCreateSchema
 from app.schemas.notes_folders import NotesFolderCreateSchema
 from app.services.notes_export_service import NotesExportService
 from app.services.notes_folders_service import NotesFolderService
-from app.services.notes_import_service import NotesImportService
+from app.services.notes_import import NotesImportService
 from app.services.notes_service import NoteService
 
 
 class TestNotesExportImportRoundTrip:
-    def test_html_round_trip(self, test_db: Session, test_user):
+    def test_html_round_trip(self, test_db: Session, test_user, other_user):
         root_folder = NotesFolderService.get_root_folder(test_db, user_id=test_user.id)
 
         # 1. Create a note
@@ -28,10 +28,10 @@ class TestNotesExportImportRoundTrip:
         )
         
         # 3. Import the content back
-        import_folder = NotesFolderService.get_root_folder(test_db, test_user.id)
+        import_folder = NotesFolderService.get_root_folder(test_db, other_user.id)
         imported_note = NotesImportService.import_file(
             test_db,
-            test_user.id,
+            other_user.id,
             filename,
             content.encode('utf-8') if isinstance(content, str) else content,
             import_folder.id
@@ -45,7 +45,7 @@ class TestNotesExportImportRoundTrip:
         # NotesExportService.export_single_note doesn't add <title> or <body> tags, it just concatenates.
         assert imported_note.body.strip() == body.strip()
 
-    def test_markdown_round_trip(self, test_db: Session, test_user):
+    def test_markdown_round_trip(self, test_db: Session, test_user, other_user):
         root_folder = NotesFolderService.get_root_folder(test_db, user_id=test_user.id)
 
         # 1. Create a note
@@ -62,10 +62,10 @@ class TestNotesExportImportRoundTrip:
         )
         
         # 3. Import the content back
-        import_folder = NotesFolderService.get_root_folder(test_db, test_user.id)
+        import_folder = NotesFolderService.get_root_folder(test_db, other_user.id)
         imported_note = NotesImportService.import_file(
             test_db,
-            test_user.id,
+            other_user.id,
             filename,
             content.encode('utf-8') if isinstance(content, str) else content,
             import_folder.id
@@ -79,7 +79,7 @@ class TestNotesExportImportRoundTrip:
         assert 'Body with' in imported_note.body
         assert 'bold' in imported_note.body
 
-    def test_markdown_newlines_round_trip(self, test_db: Session, test_user):
+    def test_markdown_newlines_round_trip(self, test_db: Session, test_user, other_user):
         root_folder = NotesFolderService.get_root_folder(test_db, user_id=test_user.id)
 
         # 1. Create a note with multiple paragraphs (double newlines in HTML)
@@ -97,9 +97,9 @@ class TestNotesExportImportRoundTrip:
         )
         
         # 3. Import the content back
-        import_folder = NotesFolderService.get_root_folder(test_db, test_user.id)
+        import_folder = NotesFolderService.get_root_folder(test_db, other_user.id)
         imported_note = NotesImportService.import_file(
-            test_db, test_user.id, filename, content.encode('utf-8'), import_folder.id
+            test_db, other_user.id, filename, content.encode('utf-8'), import_folder.id
         )
 
         # 4. Verify round-trip results
@@ -113,7 +113,7 @@ class TestNotesExportImportRoundTrip:
         assert '<p>Line 1</p>' in imported_note.body
         assert '<p>Line 2</p>' in imported_note.body
 
-    def test_markdown_many_newlines_round_trip(self, test_db: Session, test_user):
+    def test_markdown_many_newlines_round_trip(self, test_db: Session, test_user, other_user):
         root_folder = NotesFolderService.get_root_folder(test_db, user_id=test_user.id)
 
         # 1. Create a note with many newlines
@@ -130,9 +130,9 @@ class TestNotesExportImportRoundTrip:
         )
         
         # 3. Import the content back
-        import_folder = NotesFolderService.get_root_folder(test_db, test_user.id)
+        import_folder = NotesFolderService.get_root_folder(test_db, other_user.id)
         imported_note = NotesImportService.import_file(
-            test_db, test_user.id, filename, content.encode('utf-8'), import_folder.id
+            test_db, other_user.id, filename, content.encode('utf-8'), import_folder.id
         )
 
         # 4. Verify round-trip results
@@ -143,7 +143,7 @@ class TestNotesExportImportRoundTrip:
         # Check if they are separated.
         # markdown.markdown normally creates <p> for blocks separated by double newline.
 
-    def test_markdown_single_newlines_round_trip(self, test_db: Session, test_user):
+    def test_markdown_single_newlines_round_trip(self, test_db: Session, test_user, other_user):
         root_folder = NotesFolderService.get_root_folder(test_db, user_id=test_user.id)
 
         # 1. Create a note with single newlines in body
@@ -161,9 +161,9 @@ class TestNotesExportImportRoundTrip:
         )
         
         # 3. Import back
-        import_folder = NotesFolderService.get_root_folder(test_db, test_user.id)
+        import_folder = NotesFolderService.get_root_folder(test_db, other_user.id)
         imported_note = NotesImportService.import_file(
-            test_db, test_user.id, 'test.md', content.encode('utf-8'), import_folder.id
+            test_db, other_user.id, 'test.md', content.encode('utf-8'), import_folder.id
         )
 
         # 4. Verify
@@ -171,7 +171,7 @@ class TestNotesExportImportRoundTrip:
         assert 'Line 1' in imported_note.body
         assert 'Line 2' in imported_note.body
 
-    def test_markdown_triple_newlines_round_trip(self, test_db: Session, test_user):
+    def test_markdown_triple_newlines_round_trip(self, test_db: Session, test_user, other_user):
         root_folder = NotesFolderService.get_root_folder(test_db, user_id=test_user.id)
 
         # 1. Create a note with triple newlines in MD
@@ -191,9 +191,9 @@ class TestNotesExportImportRoundTrip:
         )
         
         # 3. Import
-        import_folder = NotesFolderService.get_root_folder(test_db, test_user.id)
+        import_folder = NotesFolderService.get_root_folder(test_db, other_user.id)
         imported_note = NotesImportService.import_file(
-            test_db, test_user.id, 'test.md', content.encode('utf-8'), import_folder.id
+            test_db, other_user.id, 'test.md', content.encode('utf-8'), import_folder.id
         )
 
         # 4. Verify
@@ -201,7 +201,7 @@ class TestNotesExportImportRoundTrip:
         assert 'Line 1' in imported_note.body
         assert 'Line 2' in imported_note.body
 
-    def test_html_round_trip_with_h1_in_body(self, test_db: Session, test_user):
+    def test_html_round_trip_with_h1_in_body(self, test_db: Session, test_user, other_user):
         root_folder = NotesFolderService.get_root_folder(test_db, user_id=test_user.id)
 
         # 1. Create a note where body STARTS with H1
@@ -220,10 +220,10 @@ class TestNotesExportImportRoundTrip:
         )
         
         # 3. Import the content back
-        import_folder = NotesFolderService.get_root_folder(test_db, test_user.id)
+        import_folder = NotesFolderService.get_root_folder(test_db, other_user.id)
         imported_note = NotesImportService.import_file(
             test_db,
-            test_user.id,
+            other_user.id,
             filename,
             content.encode('utf-8') if isinstance(content, str) else content,
             import_folder.id
@@ -234,7 +234,7 @@ class TestNotesExportImportRoundTrip:
         assert imported_note.title == title
         assert imported_note.body.strip() == body.strip()
 
-    def test_zip_folder_recursive_round_trip(self, test_db: Session, test_user):
+    def test_zip_folder_recursive_round_trip(self, test_db: Session, test_user, other_user):
         # 1. Create folder structure with notes
         parent = NotesFolderService.create_folder(
             test_db, test_user.id, NotesFolderCreateSchema(name='ParentFolder')
@@ -260,9 +260,9 @@ class TestNotesExportImportRoundTrip:
         )
         
         # 3. Import the ZIP back
-        import_root = NotesFolderService.get_root_folder(test_db, test_user.id)
+        import_root = NotesFolderService.get_root_folder(test_db, other_user.id)
         imported_notes = NotesImportService.import_zip(
-            test_db, test_user.id, zip_buffer.getvalue(), import_root.id
+            test_db, other_user.id, zip_buffer.getvalue(), import_root.id
         )
 
         # 4. Verify structure
@@ -273,13 +273,13 @@ class TestNotesExportImportRoundTrip:
         note2 = next(n for n in imported_notes if n.title == 'Note 2')
         
         # Verify if Note 2 is in a subfolder named 'ChildFolder'
-        folder2 = NotesFolderService.get_folder(test_db, note2.folder_id, test_user.id)
+        folder2 = NotesFolderService.get_folder(test_db, note2.folder_id, other_user.id)
         assert folder2.name == 'ChildFolder'
         assert folder2.parent_id is not None
-        parent_of_2 = NotesFolderService.get_folder(test_db, folder2.parent_id, test_user.id)
+        parent_of_2 = NotesFolderService.get_folder(test_db, folder2.parent_id, other_user.id)
         assert parent_of_2.name == "ParentFolder" or parent_of_2.id == import_root.id
 
-    def test_duplicate_titles_round_trip(self, test_db: Session, test_user):
+    def test_duplicate_titles_round_trip(self, test_db: Session, test_user, other_user):
         # 1. Create two notes with the same title in same folder
         title = 'Duplicate'
         folder = NotesFolderService.create_folder(test_db, test_user.id, NotesFolderCreateSchema(name='DupFolder'))
@@ -298,8 +298,8 @@ class TestNotesExportImportRoundTrip:
         zip_buffer, _ = NotesExportService.export_folder(test_db, test_user.id, folder.id, ExportType.HTML)
 
         # 3. Import back
-        import_root = NotesFolderService.get_root_folder(test_db, test_user.id)
-        imported_notes = NotesImportService.import_zip(test_db, test_user.id, zip_buffer.getvalue(), import_root.id)
+        import_root = NotesFolderService.get_root_folder(test_db, other_user.id)
+        imported_notes = NotesImportService.import_zip(test_db, other_user.id, zip_buffer.getvalue(), import_root.id)
 
         # 4. Verify
         assert len(imported_notes) == 2
@@ -308,7 +308,7 @@ class TestNotesExportImportRoundTrip:
         titles = {n.title for n in imported_notes}
         assert titles == {'Duplicate'}
 
-    def test_special_characters_round_trip(self, test_db: Session, test_user):
+    def test_special_characters_round_trip(self, test_db: Session, test_user, other_user):
         # 1. Create note with special characters in title
         title = r'Title with / and \ and * and ?'
         body = '<p>Body Content</p>'
@@ -328,10 +328,10 @@ class TestNotesExportImportRoundTrip:
         assert '*' not in filename
 
         # 3. Import back
-        import_folder = NotesFolderService.get_root_folder(test_db, test_user.id)
+        import_folder = NotesFolderService.get_root_folder(test_db, other_user.id)
         imported_note = NotesImportService.import_file(
             test_db,
-            test_user.id,
+            other_user.id,
             filename,
             content.encode('utf-8'),
             import_folder.id

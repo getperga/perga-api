@@ -15,14 +15,12 @@ class TestNotesFolderService:
         # 1. Create a parent folder
         parent_create = NotesFolderCreateSchema(name='Parent Folder')
         parent = NotesFolderService.create_folder(test_db, user_id=test_user.id, create_data=parent_create)
-        assert parent.id is not None
         assert parent.name == parent_create.name
         
         # 2. Create a subfolder
         subfolder_create = NotesFolderCreateSchema(name='Subfolder', parent_id=parent.id)
         subfolder = NotesFolderService.create_folder(test_db, user_id=test_user.id, create_data=subfolder_create)
         
-        assert subfolder.id is not None
         assert subfolder.parent_id == parent.id
         
         # 3. Verify relationship

@@ -30,9 +30,6 @@ redis==8.2.0
 tzlocal==5.4.5
 vine==5.1.0
 
-# requests
-charset-normalizer==3.5.2
-
 # beautifulsoup4 (also used by markdownify)
 soupsieve==4.1.2
 
