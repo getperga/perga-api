@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.2.13]
+## [1.2.13] - 2026-12-30
 
 ### Added
 
@@ -15,13 +15,13 @@
 
 - missing meta data during notes import
 
-## [1.2.12]
+## [1.2.12] - 2026-12-27
 
 ### Added
 
 - email reminders for planner items
 
-## [1.2.11]
+## [1.2.11] - 2026-12-22
 
 ### Added
 
