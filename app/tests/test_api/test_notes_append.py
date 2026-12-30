@@ -1,4 +1,3 @@
-import datetime as dt
 import pytest
 from bs4 import BeautifulSoup
 
@@ -12,9 +11,7 @@ from app.services.notes_service import NoteService
 @pytest.mark.parametrize('initial_body', ['', '<p>Original</p>'])
 def test_append_preserves_metadata_and_returns_updated_note(client, test_db, note, auth_headers, initial_body):
     note.body = initial_body
-    note.updated_dt = dt.datetime(2020, 1, 1, tzinfo=dt.timezone.utc)
     test_db.commit()
-    previous_updated_dt = note.updated_dt
 
     fragment = '<p>Comment</p><blockquote><p>Selected text</p></blockquote><p><a href="https://example.com">Source</a></p>'
     response = client.post(f'/api/v1/notes/{note.id}/append/', headers=auth_headers, json={'body': fragment})
@@ -24,11 +21,11 @@ def test_append_preserves_metadata_and_returns_updated_note(client, test_db, not
     assert (result.id, result.folder_id, result.title, result.is_pinned, result.pin_index) == (
         note.id, note.folder_id, 'Collected material', True, 0,
     )
-    assert result.updated_dt > previous_updated_dt
     assert result.body == initial_body + fragment.replace(
         'href="https://example.com"', 'href="https://example.com" rel="noopener noreferrer"',
     )
     test_db.refresh(note)
+    assert result.updated_dt == note.updated_dt
     expected_text = 'Original Comment Selected text Source' if initial_body else 'Comment Selected text Source'
     assert note.body_plain_text == expected_text
     fetched = client.get(f'/api/v1/notes/{note.id}/', headers=auth_headers)

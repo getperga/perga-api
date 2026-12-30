@@ -22,6 +22,14 @@ def test_user(test_db):
     return user
 
 
+@pytest.fixture
+def other_user(test_db):
+    user = User(username='other-user', email='other-user@example.test')
+    test_db.add(user)
+    test_db.commit()
+    return user
+
+
 @pytest.fixture(scope="function")
 def auth_headers(test_db, test_user):
     access_token = AuthService.create_user_tokens(test_db, test_user)["access_token"]

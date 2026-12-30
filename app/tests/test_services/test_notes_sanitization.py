@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 
 from app.schemas.notes import NoteCreateSchema, NoteUpdateSchema
 from app.services.notes_folders_service import NotesFolderService
-from app.services.notes_import_service import NotesImportService
+from app.services.notes_import import NotesImportService
 from app.services.notes_service import NoteService
 
 

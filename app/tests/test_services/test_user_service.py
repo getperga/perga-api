@@ -59,7 +59,7 @@ class TestUserService:
         db_user = UserService.create_user(test_db, user_create)
         
         # Check that the user was created correctly
-        assert db_user.id is not None
+        test_db.refresh(db_user)
         assert db_user.username == user_create.username
         assert db_user.email == user_create.email
         assert db_user.hashed_password and AuthHelper.validate_password(user_create.password, db_user.hashed_password)
