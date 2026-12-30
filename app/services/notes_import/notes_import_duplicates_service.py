@@ -27,6 +27,12 @@ class NoteContent:
     linked_ids: tuple[int, ...]
 
 
+@dataclass(frozen=True)
+class DuplicateMatch:
+    original_id: int
+    missing_paths: tuple[str, ...]
+
+
 class NotesImportDuplicatesService:
     """Compare imported notes with active notes and earlier entries in the same archive."""
 
@@ -69,8 +75,8 @@ class NotesImportDuplicatesService:
                 return candidate.id
         return None
 
-    def find_duplicates(self, archive: ImportArchive) -> dict[int, int]:
-        """Match archive entries to existing note IDs or earlier entries in this archive."""
+    def find_duplicates(self, archive: ImportArchive) -> dict[int, DuplicateMatch]:
+        """Find copies and preserve missing attachment errors for entries that will be skipped."""
         if not archive.documents_by_id:
             return {}
         candidates = self._active_notes()
@@ -80,10 +86,13 @@ class NotesImportDuplicatesService:
 
         imported_by_id = {}
         digests_by_entry = {}
+        missing_by_id = {}
         for entry_id, document in archive.documents_by_id.items():
             if title_counts[document.title] < 2:
                 continue
-            content = self._archive_content(document, archive, digests_by_entry)
+            missing_paths = []
+            content = self._archive_content(document, archive, digests_by_entry, missing_paths)
+            missing_by_id[entry_id] = tuple(missing_paths)
             if content is not None:
                 imported_by_id[entry_id] = content
 
@@ -98,39 +107,71 @@ class NotesImportDuplicatesService:
             if 'data-attachment-id' in note.body and note.title not in attachment_titles:
                 continue
             contents[note.id] = self._stored_content(note)
-        contents.update(imported_by_id)
-        return self._match_links(contents, imported_by_id)
+        duplicates = self._match_links(contents, imported_by_id)
+        return {
+            entry_id: DuplicateMatch(original_id, missing_by_id[entry_id])
+            for entry_id, original_id in duplicates.items()
+        }
 
-    @staticmethod
-    def _match_links(contents: dict[int, NoteContent], imported_by_id: dict[int, NoteContent]) -> dict[int, int]:
-        # first compare link positions and fragments. Split groups by destination
-        # until even cyclic links agree. Keep literal links to existing IDs exact.
-        groups = dict.fromkeys(contents)
+    @classmethod
+    def _match_links(cls, stored: dict[int, NoteContent], imported: dict[int, NoteContent]) -> dict[int, int]:
+        # merge only proven copies. Starting with distinct IDs keeps mutual links distinct.
+        originals = {entry_id: entry_id for entry_id in imported}
         while True:
             first_by_content = {}
-            updated_groups = {}
-            for note_id, content in contents.items():
-                targets = tuple(groups.get(target, target) for target in content.linked_ids)
-                key = (groups[note_id], content.title, content.body, targets)
-                first_id = first_by_content.setdefault(key, note_id)
-                updated_groups[note_id] = first_id
-            if updated_groups == groups:
+            updated = {}
+            for entry_id, content in imported.items():
+                targets = tuple(originals.get(target, target) for target in content.linked_ids)
+                key = (content.title, content.body, targets)
+                updated[entry_id] = first_by_content.setdefault(key, entry_id)
+            if updated == originals:
                 break
-            groups = updated_groups
+            originals = updated
 
-        # an account can already contain identical notes with distinct IDs
-        duplicates = {key: groups[key] for key in imported_by_id if groups[key] != key}
-        while True:
-            mismatches = []
-            for entry_id, original_id in duplicates.items():
-                targets = tuple(duplicates.get(key, key) for key in contents[entry_id].linked_ids)
-                original_targets = tuple(duplicates.get(key, key) for key in contents[original_id].linked_ids)
-                if targets != original_targets:
-                    mismatches.append(entry_id)
-            if not mismatches:
-                return duplicates
-            for entry_id in mismatches:
-                del duplicates[entry_id]
+        candidates = {}
+        for note_id, content in stored.items():
+            candidates.setdefault((content.title, content.body), []).append(note_id)
+        matched = {}
+        for entry_id, content in imported.items():
+            if originals[entry_id] != entry_id or entry_id in matched:
+                continue
+            for note_id in candidates.get((content.title, content.body), []):
+                mapping = cls._match_destinations(entry_id, note_id, imported, stored, originals, matched)
+                if mapping:
+                    matched.update(mapping)
+                    break
+        return {
+            entry_id: matched.get(original, original) for entry_id, original in originals.items()
+            if entry_id != original or original in matched
+        }
+
+    @staticmethod
+    def _match_destinations(
+        entry_id: int, note_id: int, imported: dict[int, NoteContent], stored: dict[int, NoteContent],
+        originals: dict[int, int], matched: dict[int, int],
+    ) -> dict[int, int]:
+        """Follow each link to verify a consistent mapping, including cycles of identical titles."""
+        pending = [(entry_id, note_id)]
+        mapping = {}
+        used_ids = set()
+        while pending:
+            source, target = pending.pop()
+            source = originals.get(source, source)
+            if source not in imported or source in matched or source in mapping:
+                if mapping.get(source, matched.get(source, source)) != target:
+                    return {}
+                continue
+            if target not in stored or target in used_ids:
+                return {}
+            incoming, existing = imported[source], stored[target]
+            if (incoming.title, incoming.body) != (existing.title, existing.body):
+                return {}
+            if len(incoming.linked_ids) != len(existing.linked_ids):
+                return {}
+            mapping[source] = target
+            used_ids.add(target)
+            pending.extend(zip(incoming.linked_ids, existing.linked_ids))
+        return mapping
 
     @classmethod
     def _comparison_content(cls, title: str, soup: BeautifulSoup) -> NoteContent:
@@ -160,6 +201,7 @@ class NotesImportDuplicatesService:
 
     def _archive_content(
         self, document: ImportDocument, archive: ImportArchive, digests_by_entry: dict[zipfile.ZipInfo, str],
+        missing_paths: list[str],
     ) -> NoteContent | None:
         soup = BeautifulSoup(document.body, 'html.parser')
         if soup.select_one('[data-attachment-id]') or soup.select_one('a[href^="/notes/-"]'):
@@ -171,7 +213,10 @@ class NotesImportDuplicatesService:
         for path, elements in references.items():
             info = document.files.get(path)
             if info is None:
-                return None
+                missing_paths.append(path)
+                for element in elements:
+                    NotesImportLinksService.replace_failed_attachment(path, element)
+                continue
             if info not in digests_by_entry:
                 try:
                     data = archive.read_attachment(info)

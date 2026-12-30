@@ -45,6 +45,7 @@ class NotesImportService(BaseService[NotesImport]):
 
     model = NotesImport
 
+    MISSING_ATTACHMENT_ERROR = 'Attachment is missing. Check the original files.'
     DUPLICATE_ERROR = 'Duplicate note'
     MAX_ERROR_DETAILS = 100
     MAX_ERROR_PATH_LENGTH = 512
@@ -176,8 +177,11 @@ class NotesImportService(BaseService[NotesImport]):
         notes_by_id = {}
         target_ids = {}
         for entry_id, document in archive.documents_by_id.items():
-            original_id = duplicates.get(entry_id)
-            if original_id is not None and (original_id > 0 or original_id in target_ids):
+            match = duplicates.get(entry_id)
+            if match and (match.original_id > 0 or match.original_id in target_ids):
+                original_id = match.original_id
+                for path in match.missing_paths:
+                    self._record_error(f'{document.path} → {path}', self.MISSING_ATTACHMENT_ERROR)
                 target_ids[entry_id] = target_ids.get(original_id, original_id)
                 self._record_error(document.path, self.DUPLICATE_ERROR)
                 continue
@@ -251,7 +255,7 @@ class NotesImportService(BaseService[NotesImport]):
             with self._recover_file_error(f'{filename} → {path}') as attempt:
                 info = document.files.get(path)
                 if archive is None or info is None:
-                    raise HTTPException(422, 'Attachment is missing. Check the original files.')
+                    raise HTTPException(422, self.MISSING_ATTACHMENT_ERROR)
                 data = archive.read_attachment(info)
                 is_file = posixpath.splitext(path)[1].lower().lstrip('.') in FILE_EXTENSIONS
                 if any((element.name == 'a') != is_file for element in elements):
@@ -262,10 +266,7 @@ class NotesImportService(BaseService[NotesImport]):
                 )
             for element in elements:
                 if not attempt.is_successful:
-                    if element.name == 'img':
-                        element.replace_with(element.get('alt') or posixpath.basename(path))
-                    else:
-                        element.unwrap()
+                    NotesImportLinksService.replace_failed_attachment(path, element)
                     continue
                 element['data-attachment-id'] = str(attachment.id)
                 attribute = 'href' if is_file else 'src'

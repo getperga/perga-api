@@ -32,6 +32,8 @@ class NotesImportParserService:
     LEGACY_ENCODINGS = ('cp1251', 'cp1252')
     HTML_ENCODINGS = (*LEGACY_ENCODINGS, 'iso8859-1', 'koi8-r', 'koi8-u')
     CONTROL_CHARACTERS = re.compile(r'[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]')
+    # standalone accented words like Äà can be short Cyrillic words decoded as Western text
+    AMBIGUOUS_WESTERN_TEXT = re.compile(r'[À-ÿ]{3,}|(?<![A-Za-zÀ-ÿ])[À-ÿ]+(?![A-Za-zÀ-ÿ])')
     CYRILLIC_WORD = re.compile(r'[а-яёіїєґ]{3,}', re.IGNORECASE)
     CYRILLIC_VOWEL = re.compile(r'[аеёиоуыэюяіїє]', re.IGNORECASE)
 
@@ -80,7 +82,7 @@ class NotesImportParserService:
                 ):
                     return text
             if 'cp1252' in match.could_be_from_charset and re.search(r'[A-Za-z]{2}', text):
-                if not re.search(r'[À-ÿ]{3,}', text):
+                if not cls.AMBIGUOUS_WESTERN_TEXT.search(text):
                     return text
         raise HTTPException(422, cls.ENCODING_ERROR)
 

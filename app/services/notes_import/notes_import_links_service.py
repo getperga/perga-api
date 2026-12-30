@@ -55,6 +55,13 @@ class NotesImportLinksService:
             if offset:
                 text.replace_with(text[offset:])
 
+    @staticmethod
+    def replace_failed_attachment(path: str, element: Tag) -> None:
+        if element.name == 'img':
+            element.replace_with(element.get('alt') or posixpath.basename(path))
+        else:
+            element.unwrap()
+
     @classmethod
     def collect_attachments(
         cls, soup: BeautifulSoup, filename: str, entries_by_path: dict[str, zipfile.ZipInfo],

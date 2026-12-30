@@ -524,3 +524,53 @@ class TestImportBatches:
             'Folder/Copy.md': 'Duplicate note',
             'Folder/Broken.txt': 'Cannot read this file. Save it as UTF-8 and try again.',
         }
+
+    def test_ambiguous_short_cyrillic_is_not_saved_as_western_text(self, client, test_db, auth_headers):
+        archive = self.make_zip({
+            'Work.md': '# Work\nДа'.encode('cp1251'),
+            'Short.html': '<html><body>Я и ты</body></html>'.encode('cp1251'),
+            'Known.html': '<meta charset="windows-1251"><p>Да</p>'.encode('cp1251'),
+        })
+        result = client.post(self.URL, headers=auth_headers, files={'files': ('notes.zip', archive)})
+        assert result.json() == {'imported_count': 1, 'error_count': 2}
+        assert test_db.query(Note).one().body == '<p>Да</p>'
+        history, = client.get(self.URL, headers=auth_headers).json()
+        assert {error['path'] for error in history['errors']} == {'Work.md', 'Short.html'}
+        assert all('UTF-8' in error['message'] for error in history['errors'])
+
+    def test_same_title_cycle_preserves_both_notes_on_replay(self, client, test_db, auth_headers):
+        archive = self.make_zip({'A.md': '# Index\n[Go](B.md)', 'B.md': '# Index\n[Go](A.md)'})
+        files = {'files': ('cycle.zip', archive)}
+        first = client.post(self.URL, headers=auth_headers, files=files)
+        assert first.json() == {'imported_count': 2, 'error_count': 0}
+        left, right = test_db.query(Note).all()
+        assert f'/notes/{right.id}/' in left.body
+        assert f'/notes/{left.id}/' in right.body
+        assert client.post(self.URL, headers=auth_headers, files=files).status_code == 400
+        assert test_db.query(Note).count() == 2
+
+    def test_missing_image_with_forward_link_on_replay(self, client, test_db, auth_headers):
+        archive = self.make_zip({'Report.md': '[Plan](Plan.md) ![Photo](missing.png)', 'Plan.md': 'Buy milk'})
+        files = {'files': ('partial.zip', archive)}
+        first = client.post(self.URL, headers=auth_headers, files=files)
+        assert first.json() == {'imported_count': 2, 'error_count': 1}
+        assert client.post(self.URL, headers=auth_headers, files=files).status_code == 400
+        history = client.get(self.URL, headers=auth_headers).json()[0]
+        assert history['error_count'] == 3
+        assert sum(error['message'] == 'Duplicate note' for error in history['errors']) == 2
+        plan = test_db.query(Note).filter_by(title='Plan').one()
+        report = test_db.query(Note).filter_by(title='Report').one()
+        assert f'/notes/{plan.id}/' in report.body and 'Photo' in report.body
+
+    def test_self_link_is_not_a_match_for_a_two_note_cycle(self, client, test_db, auth_headers):
+        single = self.make_zip({'Index.md': '[Go](Index.md)'})
+        first = client.post(self.URL, headers=auth_headers, files={'files': ('single.zip', single)})
+        assert first.json() == {'imported_count': 1, 'error_count': 0}
+        original = test_db.query(Note).one()
+        cycle = self.make_zip({'A.md': '# Index\n[Go](B.md)', 'B.md': '# Index\n[Go](A.md)'})
+        files = {'files': ('cycle.zip', cycle)}
+        result = client.post(self.URL, headers=auth_headers, files=files)
+        assert result.json() == {'imported_count': 2, 'error_count': 0}
+        assert client.post(self.URL, headers=auth_headers, files=files).status_code == 400
+        assert test_db.query(Note).count() == 3
+        assert f'/notes/{original.id}/' in original.body
